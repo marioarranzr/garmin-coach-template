@@ -867,11 +867,11 @@ def test_ai_provider_selection():
 
 
 def test_notes_from_the_last_14_hours_open_and_done():
-    """At 08:00: last night's 22:00 note counts, 17:00 doesn't; done notes are context, not re-completed."""
+    """At 08:00: last night's 22:00 note counts, a 40-day-old open one doesn't; done notes are context, not re-completed."""
     from coach.notes import recent_notes
     day = dt.date(2026, 10, 18)
     yesterday = day - dt.timedelta(days=1)
-    todo = FakeTodoist([(dt.datetime.combine(yesterday, dt.time(17)), "old note"),
+    todo = FakeTodoist([(dt.datetime.combine(day - dt.timedelta(days=40), dt.time(17)), "ancient note"),
                         (dt.datetime.combine(yesterday, dt.time(22)), "very tired after the ride"),
                         ("06:50", "slept badly", True),          # you ticked it off yourself
                         ("07:30", "left calf tight")])
@@ -895,6 +895,19 @@ def test_notes_from_the_last_14_hours_open_and_done():
     assert [(n["created"][11:16], n["text"]) for n in sent["earlier_notes_today"]] == [("06:50", "slept badly")]
     assert sorted(todo.completed) == ["t1", "t3"]                 # open ones it used; not the done one
     assert "“slept badly” (06:50, already done)" in res["report"]
+
+
+def test_an_unread_open_note_counts_however_old_and_the_diary_needs_no_label():
+    from coach.notes import recent_notes, diary
+    day = dt.date(2026, 10, 18)
+    todo = FakeTodoist([(dt.datetime.combine(day - dt.timedelta(days=2), dt.time(21)), "paro de correr hasta el viernes")])
+    todo.day = day
+    os.environ["TODOIST_API_TOKEN"] = "x"
+    try:
+        notes = recent_notes(CFG, dt.datetime.combine(day, dt.time(8)), api=todo)
+    finally:
+        os.environ.pop("TODOIST_API_TOKEN", None)
+    assert [n["text"] for n in notes] == ["paro de correr hasta el viernes"]
 
 
 def test_update_command_keeps_your_settings():
@@ -962,7 +975,7 @@ def test_training_diary_feeds_later_decisions():
               "why": "As planned.", "coach_note": "", "notes_used": ["t0"]}
     with fresh():
         todo = FakeTodoist([(dt.datetime(2026, 10, 18, 7, 40), "legs heavy after two long rides"),
-                            (dt.datetime(2026, 10, 18, 7, 50), "buy milk", True)])   # done by you: not diary
+                            (dt.datetime(2026, 10, 18, 7, 50), "buy milk", True)])   # done by you: still one of your notes
         todo.day = sunday
         engine.run_day(FakeGarmin(sunday), CFG, sunday, notes_api=todo, ai_client=FakeClaude(answer),
                        now=dt.datetime.combine(sunday, dt.time(8)))
@@ -973,10 +986,10 @@ def test_training_diary_feeds_later_decisions():
                              ai_client=claude, now=dt.datetime.combine(wednesday, dt.time(8)))
     sent = json.loads(claude.requests[0]["messages"][0]["content"].split("\n", 1)[1])
     hist = sent["notes_history"]
-    assert len(hist) == 1 and hist[0]["note"] == "legs heavy after two long rides"
+    assert [h["note"] for h in hist] == ["legs heavy after two long rides", "buy milk"]
     assert hist[0]["trained_day_before"] and hist[0]["readiness"] is not None
     assert [t.split(" ")[0] for t in hist[0]["coach_plan_that_day"]] == ["Long"]
-    assert "Coach memory: 1 of your notes" in res["report"]
+    assert "Coach memory: 2 of your notes" in res["report"]
 
 
 def test_yesterday_is_read_back_from_the_garmin_calendar():

@@ -82,12 +82,12 @@ def diary(cfg: dict, start: dt.date, d: dt.date, now: dt.datetime, api=None) -> 
             return []
         since = dt.datetime.combine(start, dt.time())
         aware = lambda x: x.astimezone().astimezone(dt.timezone.utc)
-        label = diary_label(cfg)
         out = []
         for page in api.get_completed_tasks_by_completion_date(since=aware(since), until=aware(now)):
             for t in page:
-                if str(getattr(t, "project_id", "")) != str(project_id) or label not in (getattr(t, "labels", None) or []):
-                    continue
+                labels = getattr(t, "labels", None) or []
+                if str(getattr(t, "project_id", "")) != str(project_id) or PLAN_LABEL in labels or PREFS_LABEL in labels:
+                    continue                      # every note of yours counts, labelled or not; not the coach's own tasks
                 n = _note(t, now, done=True)
                 if n and n["created"][:10] < d.isoformat():
                     out.append({"date": n["created"][:10], "time": n["created"][11:16], "text": n["text"]})
@@ -118,8 +118,15 @@ def recent_notes(cfg: dict, now: dt.datetime, api=None) -> list[dict]:
         def recent(n):
             return n and since <= dt.datetime.fromisoformat(n["created"]) <= until
 
+        def open_note(n):
+            # any note still open counts, however old (up to 30 days): it was not read yet. Recurring tasks only
+            # when brand new, so a real routine is never touched.
+            if not n or dt.datetime.fromisoformat(n["created"]) > until:
+                return False
+            return recent(n) or (not n["recurring"] and now - dt.datetime.fromisoformat(n["created"]) <= dt.timedelta(days=30))
+
         notes = [n for page in api.get_tasks(project_id=project_id) for t in page
-                 if PLAN_LABEL not in (getattr(t, "labels", None) or []) and recent(n := _note(t, now, done=False))]
+                 if not ({PLAN_LABEL, PREFS_LABEL} & set(getattr(t, "labels", None) or [])) and open_note(n := _note(t, now, done=False))]
         aware = lambda x: x.astimezone().astimezone(dt.timezone.utc)   # local → UTC for the API
         try:
             for page in api.get_completed_tasks_by_completion_date(since=aware(since), until=aware(until)):

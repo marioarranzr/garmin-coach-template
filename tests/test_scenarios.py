@@ -2252,9 +2252,9 @@ def test_status_tab_swim_has_a_target_and_bar_like_the_other_sports():
     data = {"week_target": {"target_km": 15, "bike_hours": 3}, "week_current": {"swim_m": 2530, "run_km": 0, "bike_min": 0},
             "week_so_far": {"swims": "2 of 1"}}
     html_ = DB._week_progress(data)
-    assert "2&nbsp;of&nbsp;1 target" in html_ and "var(--swim)" in html_
+    assert "2&nbsp;of&nbsp;1 &middot; 2530&nbsp;m" in html_ and "1 target" in html_ and "var(--swim)" in html_
     none = DB._week_progress(dict(data, week_current={"swim_m": 0}, week_so_far={}))
-    assert "0&nbsp;of&nbsp;1 target" in none
+    assert "0&nbsp;of&nbsp;1</span>" in none
 
 
 def test_dashboard_update_button_runs_the_workflow_from_the_page():

@@ -697,8 +697,9 @@ def _week_progress(data: dict) -> str:
     parts.append(
         f'<div class="prog-item">'
         f'<div class="prog-sport swim">Swimming</div>'
-        f'<div class="prog-labels"><span>{swim_m:.0f}&nbsp;m</span>'
-        f'<span>{swim_done}&nbsp;of&nbsp;{swim_target} target</span></div>'
+        f'<div class="prog-labels"><span>{swim_done}&nbsp;of&nbsp;{swim_target}'
+        f'{f" &middot; {swim_m:.0f}&nbsp;m" if swim_m else ""}</span>'
+        f'<span>{swim_target} target</span></div>'
         f'<div class="prog-track"><div class="prog-fill" style="width:{wpct}%;background:var(--swim)"></div></div>'
         f'</div>'
     )

@@ -688,17 +688,20 @@ def _week_progress(data: dict) -> str:
             f'</div>'
         )
 
-    # Swimming — always show if planned or done this week
+    # Swimming — always shown, with a target like the other sports (planned swims this week, at least 1)
     swim_m = wc.get("swim_m", 0) or 0
     swim_planned = (data.get("week_so_far") or {}).get("swims")  # e.g. "1 of 2"
-    if swim_m > 0 or swim_planned:
-        parts.append(
-            f'<div class="prog-item">'
-            f'<div class="prog-sport swim">Swimming</div>'
-            f'<div class="prog-labels"><span>{swim_m:.0f}&nbsp;m</span>'
-            f'<span>{_e(swim_planned) if swim_planned else ""}</span></div>'
-            f'</div>'
-        )
+    m = _re.match(r"(\d+) of (\d+)", str(swim_planned or ""))
+    swim_done, swim_target = (int(m.group(1)), max(1, int(m.group(2)))) if m else (0, 1)
+    wpct = min(100, round(100 * swim_done / swim_target))
+    parts.append(
+        f'<div class="prog-item">'
+        f'<div class="prog-sport swim">Swimming</div>'
+        f'<div class="prog-labels"><span>{swim_m:.0f}&nbsp;m</span>'
+        f'<span>{swim_done}&nbsp;of&nbsp;{swim_target} target</span></div>'
+        f'<div class="prog-track"><div class="prog-fill" style="width:{wpct}%;background:var(--swim)"></div></div>'
+        f'</div>'
+    )
 
     # Strength — always show with target 2
     strength_done = wc.get("strength_count", 0) or 0

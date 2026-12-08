@@ -2294,6 +2294,17 @@ def test_a_session_done_a_day_early_counts_and_the_move_is_remembered():
     assert again["followed"] == "Easy run 5.5 km"
 
 
+def test_strength_uses_the_box_more_every_other_week():
+    from coach import strength as ST
+    ST.set_loads({})
+    ph = phase_for(dt.date(2026, 10, 5), CFG)
+    even = ST.make_strength("strength", ph, 0).detail + ST.make_strength("strength_core", ph, 0).detail
+    odd = ST.make_strength("strength", ph, 1).detail + ST.make_strength("strength_core", ph, 1).detail
+    for name in ("Box drop and stick", "Lateral step-up onto box", "Press-up, feet on the box", "Plank, feet on the box"):
+        assert name in odd and name not in even
+        assert name in ST.GARMIN_EXERCISE and name in ST.HOW and name in ST.HOW_ES and len(ST.HOW[name]) <= 100
+
+
 def test_dashboard_update_button_runs_the_workflow_from_the_page():
     import os
     from coach import dashboard as D

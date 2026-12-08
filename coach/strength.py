@@ -59,6 +59,10 @@ GARMIN_EXERCISE = {
     "Raised-leg hip thrust": ("HIP_RAISE", "WEIGHTED_SINGLE_LEG_HIP_RAISE"),
     "Bulgarian split squat (rear foot on box)": ("LUNGE", "DUMBBELL_BULGARIAN_SPLIT_SQUAT"),
     "Single-leg calf raise": ("CALF_RAISE", "SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE"),
+    "Lateral step-up onto box": ("SQUAT", "LATERAL_DUMBBELL_STEP_UP"),
+    "Box drop and stick": ("PLYO", "DEPTH_JUMP"),
+    "Press-up, feet on the box": ("PUSH_UP", "DECLINE_PUSH_UP"),
+    "Plank, feet on the box": ("PLANK", "ELEVATED_FEET_PLANK"),
     "Lateral walk": ("HIP_STABILITY", "LATERAL_WALKS_WITH_BAND_AT_ANKLES"),
     "Hanging leg raise": ("LEG_RAISE", "HANGING_LEG_RAISE"),
     "Side plank": ("PLANK", "SIDE_PLANK"),
@@ -97,6 +101,10 @@ HOW = {
     "Single-leg RDL": "On one leg, hinge at the hips with a flat back, dumbbell to mid-shin, squeeze the glute to stand.",
     "Raised-leg hip thrust": "Shoulders on the box, one foot down, other leg up; drive hips up until flat, squeeze, lower.",
     "Bulgarian split squat (rear foot on box)": "Rear foot on the box, front foot far ahead; drop the back knee straight down, push up.",
+    "Lateral step-up onto box": "Stand side-on, whole foot on the box; drive through that heel to stand tall, lower slowly.",
+    "Box drop and stick": "Step off the box (don't jump), land on both feet in a soft half squat and hold 2 seconds.",
+    "Press-up, feet on the box": "Feet on the box, hands under the shoulders, body straight; chest to just above the floor, push up.",
+    "Plank, feet on the box": "Forearms on the floor, feet on the box, body in one line; hold, hips don't sag.",
     "Single-leg calf raise": "On one foot on a step edge, heel low; rise as high as you can, 1\" pause, lower slowly.",
     "Lateral walk": "Band around the ankles, half squat, toes forward; side steps without letting the feet touch.",
     "Hanging leg raise": "Hang from the bar, no swinging; lift knees (or straight legs) to hip height, lower slowly.",
@@ -130,6 +138,10 @@ HOW_ES = {
     "Leg swings": "Una pierna recta adelante y atrás, suave",
     "Press-up walk-out": "Manos al suelo, camina a flexión, vuelve",
     "Front squat": "Barra al pecho, codos altos, baja recto",
+    "Lateral step-up onto box": "De lado al cajón, sube con el talón, baja lento",
+    "Box drop and stick": "Baja del cajón, cae suave y aguanta 2 s",
+    "Press-up, feet on the box": "Pies en el cajón, cuerpo recto, flexión",
+    "Plank, feet on the box": "Antebrazos al suelo, pies en el cajón, recto",
     "Step-up onto box (50 cm)": "Pie entero en el cajón, sube, baja lento",
     "Single-leg RDL with knee drive": "Bisagra a una pierna, sube y rodilla arriba",
     "Single-leg RDL": "Bisagra a una pierna, espalda plana, sube",
@@ -217,7 +229,7 @@ ALTERNATE = {"Single-arm snatch": "{n} reps, alternating hands (switch at the fl
 # the button once); timed exercises (side plank, leg swings) stay as left and right steps
 _ONE_THEN_OTHER = "{n} reps: {r} one side, then {r} the other"
 for _n in ("Single-leg calf raise", "Single-leg RDL", "Single-leg RDL with knee drive", "Bulgarian split squat (rear foot on box)",
-           "Step-up onto box (50 cm)", "Raised-leg hip thrust", "Split squat jump", "Lateral bound", "Standing side bend"):
+           "Step-up onto box (50 cm)", "Lateral step-up onto box", "Raised-leg hip thrust", "Split squat jump", "Lateral bound", "Standing side bend"):
     ALTERNATE[_n] = _ONE_THEN_OTHER
 
 
@@ -322,11 +334,13 @@ def _strength_blocks(phase: Phase, wk: int) -> tuple[str, list[dict], str]:
     rounds = _rounds(rounds, wk)
     blocks = [
         _block(rounds, [ex("Front squat", 8 + u, kg=squat), ex("Step-up onto box (50 cm)", 8 + u, kg=db, each_side=True),
-                        ex("Pogo hop", 15 + 3 * u)], 90),
+                        ex("Pogo hop", 15 + 3 * u) if wk % 2 == 0 else ex("Box drop and stick", 6 + u)], 90),
         _block(rounds, [ex("Single-leg RDL with knee drive", 10 + u, kg=db, each_side=True),
                         ex("Raised-leg hip thrust", 8 + u, kg=thrust, each_side=True)], 75),
         _block(rounds, [ex("Bulgarian split squat (rear foot on box)", 8 + u, kg=db, each_side=True),
-                        ex("Single-leg calf raise", 15 + 2 * u, kg=db, each_side=True), ex("Lateral walk", 10 + u, each_side=True)], 60),
+                        ex("Single-leg calf raise", 15 + 2 * u, kg=db, each_side=True),
+                        ex("Lateral walk", 10 + u, each_side=True) if wk % 2 == 0
+                        else ex("Lateral step-up onto box", 8 + u, kg=db, each_side=True)], 60),
         _block(2, [ex("Hanging leg raise", 10 + u), ex("Side plank", secs=40 + 5 * u, each_side=True)], 45),
     ]
     return "Strength · lower body", blocks, _TEMPO[wk % 4]
@@ -349,13 +363,14 @@ def _core_blocks(phase: Phase, wk: int, spare_shoulders: bool = False) -> tuple[
         return "Strength & core", blocks, SWIM_DAY_TIP
     blocks = [
         _block(rounds, [ex("Pull-up", 5 + u), ex("Bent-over barbell row", 10 + u, kg=row),
-                        ex("Press-up", 10 + 2 * u), ex("Single-arm snatch", 10 + u, kg=db, each_side=True)], 60),
+                        ex("Press-up" if wk % 2 == 0 else "Press-up, feet on the box", 10 + 2 * u), ex("Single-arm snatch", 10 + u, kg=db, each_side=True)], 60),
         # Y, T and W one after the other (swimming shoulders), then dead bugs
         _block(rounds, [ex("Prone Y raise", 8 + u), ex("Prone T raise", 8 + u), ex("Prone W raise", 8 + u),
                         ex("Dead bug", 10 + u, each_side=True)], 45),
         _block(rounds, [ex("Seated calf raise", 15 + 2 * u, kg=db), ex("Standing side bend", 10 + u, kg=db, each_side=True),
                         ex("Glute bridge march", 10 + u, each_side=True)], 45),
-        _block(2, [ex("Side plank", secs=40 + 5 * u, each_side=True), ex("Superman hold", secs=30 + 5 * u)], 30),
+        _block(2, [ex("Side plank", secs=40 + 5 * u, each_side=True), ex("Superman hold", secs=30 + 5 * u) if wk % 2 == 0
+                        else ex("Plank, feet on the box", secs=30 + 5 * u)], 30),
     ]
     return "Strength & core", blocks, _CORE_TEMPO[wk % 4]
 

@@ -299,7 +299,9 @@ def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
     acts = S.merge(acts, S.fetch(chart_start, today))[0]
     try:
         from .match import tag_followed
-        tag_followed(acts, Calendar(api, cfg), [today - dt.timedelta(days=i) for i in range(0, 21)])
+        from . import moves as moves_log
+        tag_followed(acts, Calendar(api, cfg), [today - dt.timedelta(days=i) for i in range(0, 21)],
+                     moves=moves_log.read(Path(__file__).resolve().parent.parent))
     except Exception as e:  # noqa: BLE001
         log.warning("Couldn't compare your activities with the plan: %s", e)
     learned = {s: day for s in ("run", "bike") if (day := learn_long_day(acts, today, s))}

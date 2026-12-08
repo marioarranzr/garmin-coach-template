@@ -35,11 +35,19 @@ def similarity(plan: dict, a: dict) -> float:
     return round(sum(parts) / len(parts), 2) if parts else 0.0
 
 
-def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = THRESHOLD) -> int:
+def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = THRESHOLD,
+                 moves: dict | None = None) -> int:
     """Marks the activities that match a session the coach planned that day (or the day before, done a day late): `followed` (its
     title), `match` (0..1) and, for a hard session, `plan_hard` (counts as the week's hard
     session). One activity per planned session, the closest first. Returns how many."""
     n = 0
+    moves = moves if moves is not None else {}
+    for a in acts:                                   # sessions done ahead of their day, remembered from an earlier run
+        mv = moves.get(f"{a['date']}|{a['sport']}")
+        if mv and not a.get("followed"):
+            a["followed"], a["match"], a["moved_from"], a["done_early"] = mv["title"], 1.0, mv["for"], True
+            if mv.get("hard"):
+                a["plan_hard"] = True
     missed: list[tuple[dt.date, dict]] = []          # planned sessions nothing matched on their own day
     for day in days:
         entries = cal.plan(day)
@@ -71,4 +79,16 @@ def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = 
             if plan.get("intensity") == "hard":
                 a["plan_hard"] = True
             n += 1
+        else:                                          # done a day EARLY: yesterday's activity is tomorrow's planned one
+            earlier = [a for a in acts if a["date"] == (day - dt.timedelta(days=1)).isoformat() and not a.get("followed")]
+            best = max(((similarity(plan, a), i) for i, a in enumerate(earlier)), default=(0, -1))
+            if best[1] >= 0 and best[0] >= threshold:
+                a = earlier[best[1]]
+                a["followed"], a["match"], a["moved_from"], a["done_early"] = plan["title"], best[0], day.isoformat(), True
+                if plan.get("intensity") == "hard":
+                    a["plan_hard"] = True
+                # the planned workout leaves the calendar when the plan is redone, so remember the move
+                moves[f"{a['date']}|{a['sport']}"] = {"title": plan["title"], "for": day.isoformat(),
+                                                      "hard": plan.get("intensity") == "hard"}
+                n += 1
     return n

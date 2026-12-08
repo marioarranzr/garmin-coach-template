@@ -138,10 +138,13 @@ class FakeGarmin:
 def fresh():
     """A new Garmin account: every FakeGarmin made inside shares one calendar."""
     FakeGarmin.shared = {"items": [], "workouts": {}}
+    real_root = engine.ROOT
     try:
         with tempfile.TemporaryDirectory() as tmp:
+            engine.ROOT = Path(tmp)          # the coach's saved weeks, reviews and moves: never the real ones
             yield tmp
     finally:
+        engine.ROOT = real_root
         FakeGarmin.shared = None
 
 
@@ -2268,6 +2271,27 @@ def test_status_tab_swim_has_a_target_and_bar_like_the_other_sports():
     assert "2&nbsp;of&nbsp;1 &middot; 2530&nbsp;m" in html_ and "1 target" in html_ and "var(--swim)" in html_
     none = DB._week_progress(dict(data, week_current={"swim_m": 0}, week_so_far={}))
     assert "0&nbsp;of&nbsp;1</span>" in none
+
+
+def test_a_session_done_a_day_early_counts_and_the_move_is_remembered():
+    from coach import match as M
+    from coach.calendar import session_from
+
+    class Cal:
+        def plan(self, day):
+            return [{"session": session_from("Easy run 5.5 km", {"km": 5.5})}] if day == dt.date(2026, 12, 8) else []
+    run = {"date": "2026-12-07", "sport": "run", "duration_min": 33, "distance_km": 5.4}
+    moves = {}
+    assert M.tag_followed([run], Cal(), [dt.date(2026, 12, 7), dt.date(2026, 12, 8)], moves=moves) == 1
+    assert run["followed"] and run["done_early"] and run["moved_from"] == "2026-12-08"
+    assert moves == {"2026-12-07|run": {"title": "Easy run 5.5 km", "for": "2026-12-08", "hard": False}}
+    # next run: the planned Tuesday workout is gone from the calendar, the stored move still marks Monday's run
+    class Empty:
+        def plan(self, day):
+            return []
+    again = {"date": "2026-12-07", "sport": "run", "duration_min": 33, "distance_km": 5.4}
+    M.tag_followed([again], Empty(), [dt.date(2026, 12, 7), dt.date(2026, 12, 8)], moves=moves)
+    assert again["followed"] == "Easy run 5.5 km"
 
 
 def test_dashboard_update_button_runs_the_workflow_from_the_page():

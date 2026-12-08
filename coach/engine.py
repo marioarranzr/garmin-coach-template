@@ -259,7 +259,12 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     seen_today = len(todays_training(acts, d))
     try:    # activities that match what was planned count as that session, recorded as a workout or not
         from .match import tag_followed
-        tag_followed(acts, calendar, [d - dt.timedelta(days=i) for i in range(1, 15)] + [d])
+        from . import moves as moves_log
+        moves = moves_log.read(ROOT)
+        before = dict(moves)
+        tag_followed(acts, calendar, [d - dt.timedelta(days=i) for i in range(1, 15)] + [d], moves=moves)
+        if moves != before and upload:
+            moves_log.write(ROOT, moves)
     except Exception as e:  # noqa: BLE001
         log.warning("Couldn't compare your activities with the plan: %s", e)
     set_swim_capacity(swim_capacity(acts, d))

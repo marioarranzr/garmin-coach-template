@@ -1554,7 +1554,7 @@ def test_strength_sessions_for_a_home_gym():
     from coach.strength import GARMIN_EXERCISE
     from garminconnect.exercises import _RAW
     known = {(r[1], r[2]) for r in _RAW}             # rows may gain trailing fields in newer garminconnect
-    assert all(e == "" or (c, e) in known for c, e in GARMIN_EXERCISE.values())
+    assert all(e in ("", c) or (c, e) in known for c, e in GARMIN_EXERCISE.values())     # (PLYO, PLYO) is the generic one
     # tired: lower-body strength becomes strength & core (amber) or is dropped (orange)
     amber, _ = adjust([s], {"level": "amber", "score": 60, "reasons": [], "flags": {}}, {}, base, [])
     assert [x.kind for x in amber] == ["strength_core"]

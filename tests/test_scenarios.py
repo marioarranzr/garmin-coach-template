@@ -1553,7 +1553,7 @@ def test_strength_sessions_for_a_home_gym():
     assert "• Single-arm snatch · 20 reps, alternating hands (switch at the floor) @ 10 kg" in core.detail and "Single-arm snatch 20 alt. @ 10 kg" in core.brief
     from coach.strength import GARMIN_EXERCISE
     from garminconnect.exercises import _RAW
-    known = {(c, e) for _, c, e in _RAW}
+    known = {(r[1], r[2]) for r in _RAW}             # rows may gain trailing fields in newer garminconnect
     assert all(e == "" or (c, e) in known for c, e in GARMIN_EXERCISE.values())
     # tired: lower-body strength becomes strength & core (amber) or is dropped (orange)
     amber, _ = adjust([s], {"level": "amber", "score": 60, "reasons": [], "flags": {}}, {}, base, [])

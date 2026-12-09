@@ -2305,6 +2305,20 @@ def test_strength_uses_the_box_more_every_other_week():
         assert name in ST.GARMIN_EXERCISE and name in ST.HOW and name in ST.HOW_ES and len(ST.HOW[name]) <= 100
 
 
+def test_day_before_a_race_is_an_easy_spin_when_the_run_is_dropped_and_race_day_shows_in_the_week():
+    from coach import week as W, dashboard as D
+    from coach.planner import make_run, Phase
+    ph = Phase("run", "race_week", "Mini taper (B race)", None, 1, 0.8, False, 8)
+    led = {"hard_runs": 0, "long_run": None, "runs": 3, "strength": 0, "swims": 0, "long_ride": None, "hard_rides": 0,
+           "planned": {"runs": 2, "run_quality": 0, "run_long": 0, "swims": 0, "strength": 0, "bike_quality": 0}}
+    class Cal:
+        def plan(self, day, draft=False):
+            return []
+    day = dt.date(2026, 12, 13)
+    rows = D._day_rows(Cal(), [], day, 1, dt.date(2026, 12, 9), races={day: "Silvesterlauf"})
+    assert rows[0]["planned"] == ["RACE: Silvesterlauf"]
+
+
 def test_dashboard_update_button_runs_the_workflow_from_the_page():
     import os
     from coach import dashboard as D

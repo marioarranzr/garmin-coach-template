@@ -135,7 +135,12 @@ def apply(sessions: list[Session], led: dict, phase, dist: dict, wk: int = 0) ->
             why = why or "Easy ride: you've already done this week's hard rides."
         out.append(s)
     if sessions and not out:
-        out = [make_rest()]
+        if phase.name == "race_week" and phase.days_out == 1:
+            # the day before the race: a short easy spin to loosen the legs instead of a bare rest day
+            out = [make_bike("bike_easy", phase, 30)]
+            notes.append("Day before the race: 30' very easy spin to loosen the legs (the week's runs are done).")
+        else:
+            out = [make_rest()]
     return out, notes, why
 
 

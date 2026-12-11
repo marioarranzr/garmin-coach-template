@@ -936,6 +936,8 @@ def test_update_command_keeps_your_settings():
             git(d, "commit", "-qm", "Initial commit")          # unrelated histories, like the template button
         import re
         cfg = re.sub(r"min_long_run_km: \S+", "min_long_run_km: 9", (mine / "config.yaml").read_text())
+        cfg = re.sub(r'morning_check: "[^"]*"', 'morning_check: "08:00"', cfg)           # the test's own times, not the repo's
+        cfg = re.sub(r'wait_for_sleep_until: "[^"]*"', 'wait_for_sleep_until: "10:00"', cfg)
         (mine / "config.yaml").write_text(cfg)
         wf = mine / ".github" / "workflows" / "coach.yml"
         flow = re.sub(r"TZ: \S+", "TZ: Asia/Tokyo", wf.read_text(), count=1)

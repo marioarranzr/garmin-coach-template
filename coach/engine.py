@@ -406,7 +406,8 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     while cur < d:
         planned_so_far += sum(s.get("distance_km") or 0 for s in planned_for(cur) if s.get("sport") == "run")
         cur += dt.timedelta(days=1)
-    week_over = planned_so_far > 0 and week_done > planned_so_far * 1.15 and week_done - planned_so_far >= 4
+    week_over = (planned_so_far > 0 and week_done > planned_so_far * 1.15 and week_done - planned_so_far >= 4
+                 and week_done >= 0.85 * (wt.get("target_km") or 0))
 
     swims_14d = sum(1 for a in past if a["sport"] == "swim" and a["date"] >= (d - dt.timedelta(days=14)).isoformat())
 

@@ -1783,6 +1783,21 @@ def test_a_note_written_after_the_evening_plan_replans_tomorrow():
         E.recent_notes = orig
 
 
+def test_alternate_day_run_isnt_blocked_below_weekly_volume():
+    """Runs on Mon and Wed (not Tue/Thu) with the week far from its volume: Friday's run stays."""
+    from coach import week as W
+    from coach.planner import make_run
+    fri = dt.date(2026, 12, 11)
+    tpl = {"mon": ["swim_technique"], "tue": ["run_easy"], "wed": ["bike_easy"], "thu": ["rest"],
+           "fri": ["run_easy"], "sat": ["bike_easy"], "sun": ["run_long"]}
+    acts = [{"date": "2026-12-07", "sport": "run", "distance_km": 5.5, "duration_min": 35, "aerobic_te": 2.5},
+            {"date": "2026-12-09", "sport": "run", "distance_km": 4.7, "duration_min": 30, "aerobic_te": 2.5}]
+    led = W.ledger(acts, fri, tpl, {"easy": 5.5, "long": 9}, None)
+    phase = plan_day(fri, CFG, 30)[0]
+    out, notes, why = W.apply([make_run("run_easy", 4, phase)], led, phase, {"easy": 5.5})
+    assert [s.kind for s in out] == ["run_easy"], notes
+
+
 def test_a_run_moved_earlier_isnt_run_again():
     """Friday's run moved to Thursday (rest day) by a note: on Friday the week has
     had its runs (Tuesday, Thursday), so Friday stays without a run."""

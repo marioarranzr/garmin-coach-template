@@ -58,6 +58,10 @@ def ledger(acts: list[dict], d: dt.date, tpl: dict, dist: dict, bdist: dict | No
         # runs so far this week vs the template's runs up to today: a run done on
         # another day (e.g. moved by your note) isn't run again
         "runs": sum(a["distance_km"] >= 2 for a in runs), "runs_due": len(run_kinds),
+        "run_km": sum(a["distance_km"] for a in runs),
+        "run_km_week": sum({"run_long": long_km, "run_quality": dist.get("quality") or 0}.get(k, dist.get("easy") or 0)
+                           for day in WEEKDAYS for k in tpl.get(day, []) if k.startswith("run_")),
+        "run_yesterday": any(a["sport"] == "run" and a["date"] == yday and a["distance_km"] >= 2 for a in acts),
         "planned": {"run_long": kinds.count("run_long"), "run_quality": kinds.count("run_quality"),
                     "swims": sum(k.startswith("swim_") for k in kinds),
                     "strength": sum(k.startswith("strength") for k in kinds),
@@ -105,9 +109,10 @@ def apply(sessions: list[Session], led: dict, phase, dist: dict, wk: int = 0) ->
             s = make_run("run_strides" if easy_km >= 5 else "run_easy", easy_km, phase)
             notes.append("You've already done this week's hard run, so this quality session becomes an easy run.")
             why = why or "Easy run: you've already done this week's hard run."
-        elif s.kind in ("run_easy", "run_strides") and led.get("runs_due") and led.get("runs", 0) >= led["runs_due"]:
+        elif s.kind in ("run_easy", "run_strides") and led.get("runs_due") and led.get("runs", 0) >= led["runs_due"] \
+                and (led.get("run_yesterday") or led.get("run_km", 0) >= 0.85 * led.get("run_km_week", 0)):
             notes.append(f"You've already run {led['runs']}× this week, as many as planned up to today, "
-                         "so there's no run today.")
+                         "and the week's running is covered, so there's no run today.")
             why = why or "No run today: you've already done this week's runs so far."
             continue
         elif s.sport == "strength" and (led.get("strength_yesterday")

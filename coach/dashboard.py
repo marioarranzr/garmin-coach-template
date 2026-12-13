@@ -173,11 +173,17 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
         planned = [e["session"]["title"] for e in entries]
         if not planned and races and day in races:
             planned = [f"RACE: {races[day]}"]          # the race isn't a workout on the watch, but it is the day's plan
+        if races and day in races and not entries:      # the race itself: the longest run that day counts as it
+            runs = [a for a in done if a.get("sport") == "run" and (a.get("distance_km") or 0) >= 3 and not a.get("followed")]
+            if runs:
+                max(runs, key=lambda a: a["distance_km"])["followed"] = planned[0]
         shown = [a for a in done if (a.get("distance_km") or 0) > 0 or (a.get("duration_min") or 0) >= 10]
         projected = False
         if not entries and project and horizon and day > horizon:
             planned, projected = project(day), True
         required = [e["session"]["title"] for e in entries if not e["session"].get("optional")]
+        if not entries and races and day in races:
+            required = planned[:1]
         followed = {a["followed"] for a in done if a.get("followed")}
         nxt = (day + dt.timedelta(days=1)).isoformat()
         followed |= {a["followed"] for a in acts if a["date"] == nxt and a.get("moved_from") == day.isoformat()}   # done a day late

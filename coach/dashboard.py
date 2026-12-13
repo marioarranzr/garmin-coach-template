@@ -162,7 +162,8 @@ def _desc_html(desc: str) -> str:
 
 def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today: dt.date,
               drafts: bool = False, full_text: bool = False, project=None,
-              horizon: dt.date | None = None, races: dict | None = None) -> list[dict]:
+              horizon: dt.date | None = None, races: dict | None = None,
+              race_km: dict | None = None) -> list[dict]:
     """`project(day)` → session titles from the weekly template, used for days after
     `horizon` (the coach only drafts the next few days; the rest isn't planned yet)."""
     out = []
@@ -173,8 +174,10 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
         planned = [e["session"]["title"] for e in entries]
         if not planned and races and day in races:
             planned = [f"RACE: {races[day]}"]          # the race isn't a workout on the watch, but it is the day's plan
-        if races and day in races and not entries:      # the race itself: the longest run that day counts as it
-            runs = [a for a in done if a.get("sport") == "run" and (a.get("distance_km") or 0) >= 3 and not a.get("followed")]
+        if races and day in races and not entries:      # the race itself: a run covering ≥ 85 % of its distance counts as it
+            need = 0.85 * ((race_km or {}).get(day) or 0)
+            runs = [a for a in done if a.get("sport") == "run" and (a.get("distance_km") or 0) >= max(need, 3)
+                    and not a.get("followed")]
             if runs:
                 max(runs, key=lambda a: a["distance_km"])["followed"] = planned[0]
         shown = [a for a in done if (a.get("distance_km") or 0) > 0 or (a.get("duration_min") or 0) >= 10]
@@ -334,9 +337,10 @@ def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
     preview = max(int((cfg.get("garmin") or {}).get("preview_days", 7)), 6)
     horizon = today + dt.timedelta(days=preview)       # the coach drafts up to here
     races = {r.date: r.name for r in load_races(cfg)}
-    this_week = _day_rows(cal, acts, mon, 7, today, full_text=True, project=project, horizon=horizon, races=races)
+    race_km = {r.date: r.run_leg for r in load_races(cfg)}
+    this_week = _day_rows(cal, acts, mon, 7, today, full_text=True, project=project, horizon=horizon, races=races, race_km=race_km)
     upcoming = _day_rows(cal, acts, mon + dt.timedelta(days=7), 7, today, full_text=True,
-                         project=project, horizon=horizon, races=races)
+                         project=project, horizon=horizon, races=races, race_km=race_km)
 
     # Full activity list for the Log tab
     activities = []

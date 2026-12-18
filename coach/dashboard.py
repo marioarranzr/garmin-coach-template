@@ -538,7 +538,7 @@ def _day_card(d: dict, compact: bool = False) -> str:
 
     if compact:
         return (
-            f'<div class="day-card {row_cls}">'
+            f'<div class="day-card {row_cls}" data-date="{d["date"]}">'
             f'<div class="day-meta"><span class="day-name">{_e(day_name)}</span>'
             f' <span class="day-date">{_e(day_date)}</span>{badge}</div>'
             f'<div class="day-session">{planned}</div>'
@@ -547,7 +547,7 @@ def _day_card(d: dict, compact: bool = False) -> str:
         )
 
     return (
-        f'<div class="day-row {row_cls}">'
+        f'<div class="day-row {row_cls}" data-date="{d["date"]}">'
         f'<div class="day-label">'
         f'<div class="day-name">{_e(day_name)}</div>'
         f'<div class="day-date">{_e(day_date)}</div>'
@@ -820,7 +820,7 @@ def _decision_card(d: dict) -> str:
             '</details>'
         )
     return (
-        f'<div class="dec-card {cls}">'
+        f'<div class="dec-card {cls}" data-date="{d["date"]}">'
         f'<div class="dec-hd">'
         f'<span class="dec-date">{_e(d["weekday"])}</span>'
         f'<span class="dec-plan">{planned}</span>'
@@ -930,7 +930,7 @@ def _week_row(d: dict) -> str:
         if desc:
             reason_html = f'<div class="day-reason">{_desc_html(desc)}</div>'
     return (
-        f'<div class="day-row {cls}">'
+        f'<div class="day-row {cls}" data-date="{d["date"]}">'
         f'<div class="day-label"><div class="day-name">{_e(name)}</div>'
         f'<div class="day-date">{_e(date)}</div>{badge}</div>'
         f'<div class="day-body"><div class="day-session">{planned}</div>{done_html}{reason_html}</div>'
@@ -943,7 +943,7 @@ def _week_day_card(d: dict) -> str:
     cls, badge, planned, done_html = _day_parts(d)
     name, date = _day_label(d)
     return (
-        f'<div class="wk-cell {cls}">'
+        f'<div class="wk-cell {cls}" data-date="{d["date"]}">'
         f'<div class="wk-cell-hd"><span class="day-name">{_e(name)}</span>'
         f' <span class="day-date">{_e(date)}</span>{badge}</div>'
         f'<div class="day-session">{planned}</div>{done_html}'
@@ -1330,9 +1330,23 @@ _PAGE = (
     '    var today=n.getFullYear()+"-"+p(n.getMonth()+1)+"-"+p(n.getDate());\n'
     '    if(g && g.slice(0,10)!==today){\n'
     '      var s=document.getElementById("stale");\n'
-    '      s.textContent="This page was updated "+g.replace("T"," ")+". Today\'s plan appears after this morning\'s check; the day marked Today below is the day it was built.";\n'
+    '      s.textContent="This page was updated "+g.replace("T"," ")+". Today\'s plan appears after this morning\'s check; until then the sessions shown are from the last update.";\n'
     '      s.hidden=false;\n'
     '    }\n'
+    '  } catch(e) {}\n'
+    '  // "Today" follows the clock (Zurich time), not the day the page was built.\n'
+    '  try {\n'
+    '    var zt=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Zurich"}).format(new Date());\n'
+    '    document.querySelectorAll("[data-date]").forEach(function(el){\n'
+    '      var dd=el.dataset.date, isT=dd===zt, isP=dd<zt;\n'
+    '      var pre=el.classList.contains("dec-card")?"dec-":"day-";\n'
+    '      el.classList.remove("day-today","day-past","dec-today");\n'
+    '      if(isT) el.classList.add(pre+"today"); else if(isP && pre==="day-") el.classList.add("day-past");\n'
+    '      var b=el.querySelector(".today-badge");\n'
+    '      if(isT && !b){var h=el.querySelector(".day-label")||el.querySelector(".wk-cell-hd")||el.querySelector(".day-meta");\n'
+    '        if(h){var sp=document.createElement("span");sp.className="today-badge";sp.textContent="today";h.appendChild(sp);}}\n'
+    '      if(!isT && b) b.remove();\n'
+    '    });\n'
     '  } catch(e) {}\n'
     '  var tip=document.getElementById("chart-tip");\n'
     '  document.querySelectorAll(".hist-chart rect[data-km]").forEach(function(r){\n'

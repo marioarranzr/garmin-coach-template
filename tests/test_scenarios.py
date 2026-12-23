@@ -1705,9 +1705,9 @@ def test_rides_only_in_strava_count_as_training():
     assert len(merged) == 1 and not extra
 
 
-def test_daytime_checks_replan_only_after_new_training():
-    """Checks during the day re-plan only when you've trained since the last one
-    (even if the watch synced late), and notify only if the plan changes."""
+def test_a_checked_day_stays_as_planned_even_after_training():
+    """Once today's plan was checked, later runs during the day never change it (you may be
+    training it right now): only a new note or a manual re-plan does."""
     d = dt.date(2026, 10, 14)                         # Wednesday: a ride in the plan
     sent = []
     with fresh():
@@ -1720,15 +1720,11 @@ def test_daytime_checks_replan_only_after_new_training():
         assert "Checked 08:00." in task.description and "Activities seen today: 0." in task.description
         quiet = engine.run_day(FakeGarmin(d), CFG, d, notes_api=todo, now=dt.datetime(2026, 10, 14, 13),
                                wait_for_sleep=True)
-        assert quiet["status"] == "done" and "no new training" in quiet["report"]
-        # a ride at 07:00 that only synced now: the 08:00 check hadn't seen it
+        assert quiet["status"] == "done" and "stays as planned" in quiet["report"]
         ride = act("2026-10-14", "road_biking", 25, 60)
         again = engine.run_day(FakeGarmin(d, today_acts=[ride]), CFG, d, notes_api=todo,
                                now=dt.datetime(2026, 10, 14, 16), wait_for_sleep=True)
-        assert again["status"] != "done" and not any(s.sport == "bike" for s in again["final"])
-        later = engine.run_day(FakeGarmin(d, today_acts=[ride]), CFG, d, notes_api=todo,
-                               now=dt.datetime(2026, 10, 14, 19), wait_for_sleep=True)
-        assert later["status"] == "done"
+        assert again["status"] == "done" and "stays as planned" in again["report"]
 
 
 def test_a_note_saying_i_can_run_moves_a_run_onto_that_day():
@@ -2751,6 +2747,8 @@ def test_block_review_is_due_after_four_weekly_reviews_or_a_race_and_feeds_the_d
         review("2026-12-07")
         rec = BL.ensure(cfg, root, d, [], client=Client(), prov="anthropic")
         assert rec and rec["covers_to"] == "2026-12-07" and rec["priorities"] == ["3 runs"] and len(seen) == 1
+        for f in (root / "data/coach_log").glob("block-*.json"):      # "created" is the real clock: pin it to the test's day
+            f.write_text(f.read_text().replace(rec["created"], d.isoformat() + "T08:00"))
         assert BL.latest(root, d)["assessment"] == "Rebuilt the base."
         # the week after a race (Silvesterlauf 13 Dec) a block review is due even with fewer reviews
         with tempfile.TemporaryDirectory() as t2:

@@ -229,13 +229,11 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     open_notes = [n for n in notes_today if not n["done"]]
     new_notes = [n for n in open_notes if _added_after(n, today_cal, d)]
     if (wait_for_sleep or keep_if_unchanged) and checked and planned_sleep and not new_notes:
-        # checked already: during the day, look again only if you've trained since
-        trained = trained_since(api, d, *last_check(cfg, d, today_cal, notes_api), strava_http=strava_http)
-        if not trained:
-            msg = (f"Today's workout was already checked ({', '.join(e['name'] for e in today_cal)}); "
-                   "no new training or notes since.")
-            return {"status": "done", "report": msg + "\n"}
-        log.info("New training since the last check (%s): checking the plan again.", ", ".join(trained))
+        # checked already: today's workout stays as it is for the rest of the day (you may be
+        # training it right now); only a new note of yours, or a manual re-plan, changes it
+        msg = (f"Today's workout was already checked ({', '.join(e['name'] for e in today_cal)}); "
+               "it stays as planned unless you write a new note.")
+        return {"status": "done", "report": msg + "\n"}
 
     wellness = G.fetch_wellness(api, d - dt.timedelta(days=1) if evening else d)
     sleep_ready = evening or wellness.get("sleep_hours") is not None or wellness.get("sleep_score") is not None

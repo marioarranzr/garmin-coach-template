@@ -84,6 +84,20 @@ GARMIN_EXERCISE = {
     "Standing side bend": ("CORE", "WEIGHTED_SIDE_BEND"),
     "Glute bridge march": ("HIP_RAISE", "MARCHING_HIP_RAISE"),
     "Superman hold": ("HYPEREXTENSION", "SUPERMAN_FROM_FLOOR"),
+    # variety: swapped in for the usual ones in rotation (see _pick)
+    "Goblet squat": ("SQUAT", "GOBLET_SQUAT"),
+    "Reverse lunge": ("LUNGE", "DUMBBELL_REVERSE_LUNGE"),
+    "Curtsy lunge": ("LUNGE", "CURTSY_LUNGE"),
+    "Romanian deadlift": ("DEADLIFT", "ROMANIAN_DEADLIFT"),
+    "Hip thrust, shoulders on the box": ("HIP_RAISE", "BARBELL_HIP_THRUST_WITH_BENCH"),
+    "Bicycle crunch": ("CRUNCH", "BICYCLE_CRUNCH"),
+    "V-up": ("SIT_UP", "V_UP"),
+    "Russian twist": ("CORE", "RUSSIAN_TWIST"),
+    "Mountain climber": ("PLANK", "MOUNTAIN_CLIMBER"),
+    "Chin-up": ("PULL_UP", "CHIN_UP"),
+    "Single-arm dumbbell row": ("ROW", "DUMBBELL_ROW"),
+    "Diamond press-up": ("PUSH_UP", "DIAMOND_PUSH_UP"),
+    "Arnold press": ("SHOULDER_PRESS", "ARNOLD_PRESS"),
 }
 
 
@@ -127,6 +141,19 @@ HOW = {
     "Standing side bend": "Dumbbell in one hand, stand tall; bend sideways toward it, come back up using the other side.",
     "Glute bridge march": "Hips up in a bridge; lift one knee, then the other, without letting the hips drop or twist.",
     "Superman hold": "Face down, arms forward; lift arms, chest and legs a few cm off the floor and hold.",
+    "Goblet squat": "Dumbbell held at the chest, elbows in; sit down between your heels, chest up, stand.",
+    "Reverse lunge": "Dumbbell in one hand; step back, back knee just above the floor, push through the front heel.",
+    "Curtsy lunge": "Step one leg behind and across the other, knee down; push back to standing, hips square.",
+    "Romanian deadlift": "Bar at the thighs, soft knees; push the hips back, bar down the legs, flat back, stand tall.",
+    "Hip thrust, shoulders on the box": "Shoulders on the box, bar on the hips; drive the hips up until flat, squeeze, lower.",
+    "Bicycle crunch": "On your back, hands by your head; elbow to the opposite knee, legs pedalling, slow.",
+    "V-up": "On your back; lift straight legs and arms together to touch your toes, lower under control.",
+    "Russian twist": "Sit leaning back, feet off the floor if you can; turn the shoulders side to side with the dumbbell.",
+    "Mountain climber": "High plank, back flat; drive the knees to the chest one after the other, quick and light.",
+    "Chin-up": "Palms facing you, full hang; pull until your chin clears the bar, lower slowly.",
+    "Single-arm dumbbell row": "Hand and knee on the box, flat back; pull the dumbbell to your hip, lower slowly.",
+    "Diamond press-up": "Hands together under the chest, thumbs and fingers making a diamond; chest to hands, push up.",
+    "Arnold press": "Dumbbell at the chest, palms in; rotate the palms out as you press overhead, reverse down.",
 }
 
 
@@ -138,7 +165,7 @@ HOW_ES = {
     "Leg swings": "Una pierna recta adelante y atrás, suave",
     "Press-up walk-out": "Manos al suelo, camina a flexión, vuelve",
     "Front squat": "Barra al pecho, codos altos, baja recto",
-    "Lateral step-up onto box": "De lado al cajón, sube con el talón, baja lento",
+    "Lateral step-up onto box": "De lado al cajón, sube, baja lento",
     "Box drop and stick": "Baja del cajón, cae suave y aguanta 2 s",
     "Press-up, feet on the box": "Pies en el cajón, cuerpo recto, flexión",
     "Plank, feet on the box": "Antebrazos al suelo, pies en el cajón, recto",
@@ -169,6 +196,19 @@ HOW_ES = {
     "Standing side bend": "Mancuerna en una mano, inclínate de lado",
     "Glute bridge march": "Puente de glúteo, sube una rodilla y la otra",
     "Superman hold": "Boca abajo, sube brazos y piernas y aguanta",
+    "Goblet squat": "Mancuerna al pecho, baja recto, sube",
+    "Reverse lunge": "Paso atrás, rodilla casi al suelo, sube",
+    "Curtsy lunge": "Pierna detrás y cruzada, rodilla abajo, sube",
+    "Romanian deadlift": "Barra en muslos, cadera atrás, espalda plana",
+    "Hip thrust, shoulders on the box": "Hombros en el cajón, barra en la cadera, sube",
+    "Bicycle crunch": "Codo a la rodilla contraria, piernas pedaleando",
+    "V-up": "Sube piernas y brazos a la vez, toca los pies",
+    "Russian twist": "Sentado inclinado, gira hombros de lado a lado",
+    "Mountain climber": "Plancha alta, rodillas al pecho, rápido y ligero",
+    "Chin-up": "Palmas hacia ti, sube la barbilla sobre la barra",
+    "Single-arm dumbbell row": "Mano y rodilla en el cajón, tira a la cadera",
+    "Diamond press-up": "Manos juntas en diamante, flexión cerrada",
+    "Arnold press": "Mancuerna al pecho, gira las palmas al subir",
 }
 # Warm-up moves are timed steps (30" each) that still carry the Garmin exercise, so the watch
 # shows which move to do (a step without one shows just "Go").
@@ -228,7 +268,7 @@ ALTERNATE = {"Single-arm snatch": "{n} reps, alternating hands (switch at the fl
 # one leg/hand at a time, in ONE step of 2× the reps (the athlete does one side, then the other, pressing
 # the button once); timed exercises (side plank, leg swings) stay as left and right steps
 _ONE_THEN_OTHER = "{n} reps: {r} one side, then {r} the other"
-for _n in ("Single-leg calf raise", "Single-leg RDL", "Single-leg RDL with knee drive", "Bulgarian split squat (rear foot on box)",
+for _n in ("Reverse lunge", "Curtsy lunge", "Single-arm dumbbell row", "Single-leg calf raise", "Single-leg RDL", "Single-leg RDL with knee drive", "Bulgarian split squat (rear foot on box)",
            "Step-up onto box (50 cm)", "Lateral step-up onto box", "Raised-leg hip thrust", "Split squat jump", "Lateral bound", "Standing side bend"):
     ALTERNATE[_n] = _ONE_THEN_OTHER
 
@@ -309,6 +349,12 @@ def _rounds(rounds: int, wk: int) -> int:
     return max(2, rounds - 1) if wk % 4 == 3 else rounds
 
 
+def _pick(wk: int, options: list, shift: int = 0):
+    """One of the interchangeable exercises for this week: they rotate week by week (each slot
+    with its own offset, so the sessions don't all change together)."""
+    return options[(wk + shift) % len(options)]
+
+
 def _strength_blocks(phase: Phase, wk: int) -> tuple[str, list[dict], str]:
     db = _load("dumbbell", wk)
     squat, thrust = _load("front_squat", wk), _load("hip_thrust", wk)
@@ -332,16 +378,31 @@ def _strength_blocks(phase: Phase, wk: int) -> tuple[str, list[dict], str]:
         return "Strength · power", blocks, "Heavier, fewer reps, explosive up and controlled down; jumps fast off the ground."
     u = _wave(wk)
     rounds = _rounds(rounds, wk)
+    squat_ex = _pick(wk, [ex("Front squat", 8 + u, kg=squat), ex("Goblet squat", 12 + u, kg=db),
+                          ex("Front squat", 8 + u, kg=squat)], 0)
+    up_ex = _pick(wk, [ex("Step-up onto box (50 cm)", 8 + u, kg=db, each_side=True),
+                       ex("Reverse lunge", 8 + u, kg=db, each_side=True),
+                       ex("Step-up onto box (50 cm)", 8 + u, kg=db, each_side=True)], 1)
+    hinge_ex = _pick(wk, [ex("Single-leg RDL with knee drive", 10 + u, kg=db, each_side=True),
+                          ex("Romanian deadlift", 10 + u, kg=squat),
+                          ex("Single-leg RDL with knee drive", 10 + u, kg=db, each_side=True)], 2)
+    thrust_ex = _pick(wk, [ex("Raised-leg hip thrust", 8 + u, kg=thrust, each_side=True),
+                           ex("Hip thrust, shoulders on the box", 10 + u, kg=thrust + 10),
+                           ex("Raised-leg hip thrust", 8 + u, kg=thrust, each_side=True)], 1)
+    split_ex = _pick(wk, [ex("Bulgarian split squat (rear foot on box)", 8 + u, kg=db, each_side=True),
+                          ex("Curtsy lunge", 8 + u, kg=db, each_side=True),
+                          ex("Bulgarian split squat (rear foot on box)", 8 + u, kg=db, each_side=True)], 0)
     blocks = [
-        _block(rounds, [ex("Front squat", 8 + u, kg=squat), ex("Step-up onto box (50 cm)", 8 + u, kg=db, each_side=True),
+        _block(rounds, [squat_ex, up_ex,
                         ex("Pogo hop", 15 + 3 * u) if wk % 2 == 0 else ex("Box drop and stick", 6 + u)], 90),
-        _block(rounds, [ex("Single-leg RDL with knee drive", 10 + u, kg=db, each_side=True),
-                        ex("Raised-leg hip thrust", 8 + u, kg=thrust, each_side=True)], 75),
-        _block(rounds, [ex("Bulgarian split squat (rear foot on box)", 8 + u, kg=db, each_side=True),
+        _block(rounds, [hinge_ex, thrust_ex], 75),
+        _block(rounds, [split_ex,
                         ex("Single-leg calf raise", 15 + 2 * u, kg=db, each_side=True),
                         ex("Lateral walk", 10 + u, each_side=True) if wk % 2 == 0
                         else ex("Lateral step-up onto box", 8 + u, kg=db, each_side=True)], 60),
-        _block(2, [ex("Hanging leg raise", 10 + u), ex("Side plank", secs=40 + 5 * u, each_side=True)], 45),
+        _block(2, [_pick(wk, [ex("Hanging leg raise", 10 + u), ex("Bicycle crunch", 14 + 2 * u, each_side=True),
+                              ex("V-up", 10 + u)], 2),
+                   ex("Side plank", secs=40 + 5 * u, each_side=True)], 45),
     ]
     return "Strength · lower body", blocks, _TEMPO[wk % 4]
 
@@ -361,16 +422,24 @@ def _core_blocks(phase: Phase, wk: int, spare_shoulders: bool = False) -> tuple[
             _block(2, [ex("Lateral walk", 10, each_side=True), ex("Single-leg calf raise", 12, kg=db, each_side=True)], 45),
         ]
         return "Strength & core", blocks, SWIM_DAY_TIP
+    pull = _pick(wk, [ex("Pull-up", 5 + u), ex("Chin-up", 5 + u), ex("Pull-up", 5 + u)], 0)
+    rowx = _pick(wk, [ex("Bent-over barbell row", 10 + u, kg=row),
+                      ex("Single-arm dumbbell row", 10 + u, kg=db, each_side=True)], 1)
+    press = _pick(wk, [ex("Press-up", 10 + 2 * u), ex("Press-up, feet on the box", 10 + 2 * u),
+                       ex("Diamond press-up", 8 + 2 * u)], 0)
+    carry = _pick(wk, [ex("Single-arm snatch", 10 + u, kg=db, each_side=True), ex("Arnold press", 10 + u, kg=db),
+                       ex("Single-arm snatch", 10 + u, kg=db, each_side=True)], 2)
+    mid = _pick(wk, [ex("Standing side bend", 10 + u, kg=db, each_side=True), ex("Russian twist", 16 + 2 * u, kg=db)], 0)
+    tail = _pick(wk, [ex("Superman hold", secs=30 + 5 * u), ex("Plank, feet on the box", secs=30 + 5 * u),
+                      ex("Mountain climber", secs=30 + 5 * u)], 1)
     blocks = [
-        _block(rounds, [ex("Pull-up", 5 + u), ex("Bent-over barbell row", 10 + u, kg=row),
-                        ex("Press-up" if wk % 2 == 0 else "Press-up, feet on the box", 10 + 2 * u), ex("Single-arm snatch", 10 + u, kg=db, each_side=True)], 60),
+        _block(rounds, [pull, rowx, press, carry], 60),
         # Y, T and W one after the other (swimming shoulders), then dead bugs
         _block(rounds, [ex("Prone Y raise", 8 + u), ex("Prone T raise", 8 + u), ex("Prone W raise", 8 + u),
                         ex("Dead bug", 10 + u, each_side=True)], 45),
-        _block(rounds, [ex("Seated calf raise", 15 + 2 * u, kg=db), ex("Standing side bend", 10 + u, kg=db, each_side=True),
+        _block(rounds, [ex("Seated calf raise", 15 + 2 * u, kg=db), mid,
                         ex("Glute bridge march", 10 + u, each_side=True)], 45),
-        _block(2, [ex("Side plank", secs=40 + 5 * u, each_side=True), ex("Superman hold", secs=30 + 5 * u) if wk % 2 == 0
-                        else ex("Plank, feet on the box", secs=30 + 5 * u)], 30),
+        _block(2, [ex("Side plank", secs=40 + 5 * u, each_side=True), tail], 30),
     ]
     return "Strength & core", blocks, _CORE_TEMPO[wk % 4]
 
@@ -450,6 +519,10 @@ IMAGE = {
     "Bent-over barbell row": "Bent_Over_Barbell_Row", "Press-up": "Pushups", "Dead bug": "Dead_Bug",
     "Single-arm snatch": "One-Arm_Kettlebell_Snatch", "Standing side bend": "Dumbbell_Side_Bend",
     "Glute bridge march": "Butt_Lift_Bridge", "Superman hold": "Superman",
+    "Goblet squat": "Goblet_Squat", "Romanian deadlift": "Romanian_Deadlift",
+    "Hip thrust, shoulders on the box": "Barbell_Hip_Thrust", "Russian twist": "Russian_Twist",
+    "Mountain climber": "Mountain_Climbers", "Chin-up": "Chin-Up", "Arnold press": "Arnold_Dumbbell_Press",
+    "Single-arm dumbbell row": "One-Arm_Dumbbell_Row", "Reverse lunge": "Dumbbell_Lunges",
 }
 
 

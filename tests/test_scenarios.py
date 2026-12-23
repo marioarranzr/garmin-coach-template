@@ -2123,7 +2123,7 @@ def test_strength_tab_reads_workouts_back_from_garmin():
     from coach.planner import Phase
     ST.set_loads({"strength": {"language": "es"}})
     ph = Phase("run", "base", "b", None, None, 1.0, False, 10)
-    blocks = ST.read_workout(WK.to_garmin(ST.make_strength("strength", ph, 1), {}, "d"))
+    blocks = ST.read_workout(WK.to_garmin(ST.make_strength("strength", ph, 5), {}, "d"))
     items = [i for b in blocks for i in b["items"]]
     front = next(i for i in items if i["name"] == "Front squat")
     assert front["kg"] == 30 and front["what"] == "9 reps" and front["cue"].startswith("Barra") and front["img"]
@@ -2307,15 +2307,24 @@ def test_a_session_done_a_day_early_counts_and_the_move_is_remembered():
     assert again["followed"] == "Easy run 5.5 km"
 
 
-def test_strength_uses_the_box_more_every_other_week():
+def test_strength_rotates_exercises_week_by_week_and_uses_the_box():
     from coach import strength as ST
     ST.set_loads({})
     ph = phase_for(dt.date(2026, 10, 5), CFG)
-    even = ST.make_strength("strength", ph, 0).detail + ST.make_strength("strength_core", ph, 0).detail
-    odd = ST.make_strength("strength", ph, 1).detail + ST.make_strength("strength_core", ph, 1).detail
-    for name in ("Box drop and stick", "Lateral step-up onto box", "Press-up, feet on the box", "Plank, feet on the box"):
-        assert name in odd and name not in even
-        assert name in ST.GARMIN_EXERCISE and name in ST.HOW and name in ST.HOW_ES and len(ST.HOW[name]) <= 100
+    weeks = [(ST.make_strength("strength", ph, w).detail, ST.make_strength("strength_core", ph, w).detail) for w in range(12)]
+    for low, core in weeks:                      # never two copies of one exercise in a session
+        for text in (low, core):
+            lines = [l.split(" · ")[0] for l in text.splitlines() if l.startswith("• ")]
+            assert len(lines) == len(set(lines)), lines
+    names = {l[2:].split(" · ")[0] for low, core in weeks for l in (low + core).splitlines() if l.startswith("• ")}
+    assert len(names) >= 38
+    for name in names:                           # everything has a Garmin name, a cue in both languages
+        assert name in ST.GARMIN_EXERCISE and name in ST.HOW and name in ST.HOW_ES and len(ST.HOW[name]) <= 100, name
+    for name in ("Box drop and stick", "Lateral step-up onto box", "Press-up, feet on the box", "Plank, feet on the box",
+                 "Goblet squat", "Romanian deadlift", "Chin-up", "Arnold press", "Curtsy lunge"):
+        assert name in names, name
+    # the next week's session is not the same one again
+    assert all(weeks[w][0] != weeks[w + 1][0] and weeks[w][1] != weeks[w + 1][1] for w in range(11))
 
 
 def test_day_before_a_race_is_an_easy_spin_when_the_run_is_dropped_and_race_day_shows_in_the_week():

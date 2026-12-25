@@ -104,36 +104,48 @@ jobs:
             python -m coach run --auto ${{ inputs.replan && '--force' || '' }}   # manual run: today, or tomorrow after the evening plan time (a plan already checked stays unless something is new)
           fi
 
+      # Publishes the dashboard: on Cloudflare Pages (free, 500 deploys a month) when CLOUDFLARE_API_TOKEN and
+      # CLOUDFLARE_ACCOUNT_ID are set, else on Netlify. Skipped when nothing on the page changed since last time.
       - name: Export and deploy dashboard
         if: steps.guard.outputs.run == 'true'
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PROJECT: garmin-coach
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}   # optional: locks the page and shows health data
         run: |
-          if [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; then
-            echo "Netlify secrets not configured — skipping dashboard deploy."
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] && { [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; }; then
+            echo "No Cloudflare or Netlify secrets: skipping dashboard deploy."
             exit 0
           fi
           python -m coach export-dashboard --output output
-          # _headers tells Netlify to serve index.html as text/html (zip deploy doesn't auto-detect)
-          printf '/index.html\n  Content-Type: text/html; charset=utf-8\n' > output/_headers
-          cd output && zip /tmp/dashboard.zip index.html _headers
           ls -l output/index.html
-          for attempt in 1 2 3; do
-            code=$(curl -s -o /tmp/netlify.json -w "%{http_code}" -X POST \
-              -H "Content-Type: application/zip" \
-              -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
-              --data-binary @/tmp/dashboard.zip \
-              "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys")
-            if [ "$code" -lt 300 ]; then
-              python3 -c "import json; d=json.load(open('/tmp/netlify.json')); print('Dashboard:', d.get('deploy_ssl_url') or d.get('url','(deployed)'))"
-              exit 0
-            fi
-            echo "Netlify answered $code: $(head -c 300 /tmp/netlify.json)"
-            sleep 20
-          done
-          exit 1
+          if [ -f output/UNCHANGED ]; then
+            echo "Nothing new on the page: not publishing."
+            exit 0
+          fi
+          # _headers tells the host to serve index.html as text/html
+          printf '/index.html\n  Content-Type: text/html; charset=utf-8\n' > output/_headers
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            npx --yes wrangler@4 pages project create "$CLOUDFLARE_PROJECT" --production-branch main >/dev/null 2>&1 || true
+            npx --yes wrangler@4 pages deploy output --project-name "$CLOUDFLARE_PROJECT" --branch main --commit-dirty=true \
+              && cp output/page.sha256 data/coach_log/page.sha256
+            exit $?
+          fi
+          (cd output && zip -q /tmp/dashboard.zip index.html _headers)
+          code=$(curl -s -o /tmp/netlify.json -w "%{http_code}" -X POST \
+            -H "Content-Type: application/zip" \
+            -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+            --data-binary @/tmp/dashboard.zip \
+            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys")
+          if [ "$code" -lt 300 ]; then
+            python3 -c "import json; d=json.load(open('/tmp/netlify.json')); print('Dashboard:', d.get('deploy_ssl_url') or d.get('url','(deployed)'))"
+            cp output/page.sha256 data/coach_log/page.sha256
+          else
+            echo "::warning::Netlify didn't publish the dashboard (answer $code: $(head -c 200 /tmp/netlify.json)). Out of credits? See README, Cloudflare Pages."
+          fi
 
       # The only files the coach commits: your Garmin session (and Strava's token,
       # if connected), encrypted, when they're refreshed, and the week designs (data/coach_log). Everything else is read back from Garmin and Todoist.

@@ -675,7 +675,18 @@ use, so the latest one is kept encrypted in `data/withings_token.enc`, like
 Strava's. No scale? Send readings as a Todoist note ("weight 74.2, muscle 62.9")
 and they land in the same file.
 
-### 6. Optional: Netlify dashboard
+### 6. Optional: dashboard on Cloudflare Pages (free) or Netlify
+
+**Cloudflare Pages (recommended, free: 500 deploys a month).** Netlify's credit plans charge 15 credits per
+deploy (300 a month free), and the coach publishes after several runs a day. To use Cloudflare instead:
+1. Create a free account at dash.cloudflare.com. Your **Account ID** is on the account's home page
+   (Workers & Pages → right-hand side).
+2. My Profile → API Tokens → Create Token → template **"Edit Cloudflare Workers"** (it includes Pages) → Create.
+3. Add both as GitHub secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The next run creates the
+   project `garmin-coach` and prints its address (`https://garmin-coach-xxx.pages.dev`) in the run log.
+With these set, Netlify isn't used. Either way, a run publishes only when something on the page changed.
+
+**Netlify:**
 
 **Password.** Add a `DASHBOARD_PASSWORD` secret (a long one: the encrypted page can be downloaded by anyone with
 the address). The page is then encrypted and also shows sleep, HRV, resting heart rate and body data. Without it

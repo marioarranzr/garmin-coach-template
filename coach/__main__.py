@@ -210,6 +210,16 @@ def main(argv=None):
         except Exception as e:  # noqa: BLE001 — the plan pages must still be published
             logging.warning("Couldn't build the new tabs: %s", e)
         page = render_html(data, private=bool(password))
+        # publishing can cost money (Netlify charges per deploy): skip it when nothing on the page changed
+        import hashlib
+        same_page = render_html(dict(data, generated_at=""), private=bool(password))
+        digest = hashlib.sha256(same_page.encode("utf-8")).hexdigest()
+        stamp = Path(__file__).resolve().parent.parent / "data/coach_log/page.sha256"
+        unchanged = stamp.exists() and stamp.read_text().strip() == digest
+        (out_dir / "page.sha256").write_text(digest + "\n")      # the workflow keeps it once the page is published
+        if unchanged:
+            (out_dir / "UNCHANGED").write_text("")
+            print("Nothing new on the page since the last publish.")
         if password:
             page = lock(page, password)
         else:

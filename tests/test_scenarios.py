@@ -2926,7 +2926,18 @@ def test_dashboard_insight_tabs_and_password_lock():
             {"date": "2026-10-12", "sport": "run", "duration_min": 40, "te_label": "VO2MAX"},
             {"date": "2026-10-13", "sport": "bike", "duration_min": 90, "te_label": None}]
     assert I.easy_share(acts, d) == 67
-    assert not I._real_swim({"distance_km": 11.88, "duration_min": 60}) and I._real_swim({"swum_m": 1500, "duration_min": 32})
+    assert not I._real_swim({"distance_km": 11.88, "duration_min": 130.3})       # a paddleboard session saved as a swim
+    assert I._real_swim({"swum_m": 1500, "duration_min": 32}) and I._real_swim({"swum_m": 3675, "duration_min": 89})
+    # its type was corrected in Strava: it no longer counts as a swim (for the coach too)
+    from coach import strava as SV
+    g = {"date": "2026-08-11", "start": "2026-08-11T13:34:11", "sport": "swim", "type": "open_water_swimming",
+         "distance_km": 11.88, "duration_min": 130.3}
+    s = SV.normalize({"id": 1, "sport_type": "StandUpPaddling", "start_date_local": "2026-08-11T13:34:11Z",
+                      "distance": 11883, "moving_time": 6182})
+    merged = SV.merge([g], [s])[0]
+    assert len(merged) == 1 and merged[0]["sport"] == "other" and merged[0]["type"] == "standuppaddling"
+    run = dict(g, sport="run", type="running", distance_km=10)
+    assert SV.merge([run], [dict(s, sport="run", type="run")])[0][0]["sport"] == "run"
     api.get_race_predictions = lambda s, e, t: [{"calendarDate": "2026-09-01", "timeHalfMarathon": 6240.0}, {"calendarDate": "x"}]
     assert I.prediction_history(api, d, d) == {"2026-09-01": {"hm": 6240.0}}
     assert I.records(api) == [{"label": "Best 5 km (Garmin record)", "value": "19:40", "date": "2026-05-01", "type": 3}]

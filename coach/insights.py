@@ -154,9 +154,10 @@ def _swim_m(a: dict) -> float:
 
 
 def _real_swim(a: dict) -> bool:
-    """Leaves out swims with an impossible pace (faster than 1:05 /100 m over the whole swim): a wrongly recorded activity."""
+    """Leaves out swims with an unrealistic pace (faster than 1:15 /100 m over the whole swim, rest included):
+    usually another activity recorded as a swim, like a paddleboard session."""
     m = _swim_m(a)
-    return m > 0 and (a.get("duration_min") or 0) * 60 / (m / 100) >= 65
+    return m > 0 and (a.get("duration_min") or 0) * 60 / (m / 100) >= 75
 
 
 def weekly(acts: list[dict], today: dt.date, weeks: int = SHOW_WEEKS) -> list[dict]:

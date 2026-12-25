@@ -158,7 +158,8 @@ def merge(garmin: list[dict], strava: list[dict]) -> tuple[list[dict], list[dict
     """Garmin's activities plus the Strava ones that aren't in Garmin.
     Returns (all of them by date, the ones only in Strava).
     A ski day recorded by Garmin includes the lift rides (km and time); Strava's version counts
-    only the runs down, which is the exercise: Garmin's ski entry takes Strava's distance and moving time."""
+    only the runs down, which is the exercise: Garmin's ski entry takes Strava's distance and moving time.
+    A run, ride or swim whose type you changed in Strava to something else takes Strava's type."""
     garmin = [dict(g) for g in garmin]
     for g in garmin:
         if is_snow(g):
@@ -166,6 +167,13 @@ def merge(garmin: list[dict], strava: list[dict]) -> tuple[list[dict], list[dict
             if twin and twin.get("distance_km"):
                 g["distance_km"], g["duration_min"] = twin["distance_km"], twin["duration_min"]
                 g["lifts_excluded"] = True
+        # the watch recorded it as a run, ride or swim but you changed the type in Strava (e.g. a paddleboard
+        # session saved as a swim): Strava's type wins, so it doesn't count as that sport
+        elif g["sport"] in ("run", "bike", "swim"):
+            twin = next((s for s in strava if same(g, s) and s["sport"] == "other" and not s.get("short_run")
+                         and not is_snow(s) and _minutes(g) is not None and _minutes(s) is not None), None)
+            if twin:
+                g["sport"], g["type"], g["retyped_in_strava"] = "other", twin["type"], True
     extra = [s for s in strava if not any(same(g, s) for g in garmin)]
     return sorted(garmin + extra, key=lambda a: (a["date"], a.get("start") or "")), extra
 

@@ -352,14 +352,76 @@ def goals(cfg: dict, acts: list[dict], today: dt.date, pred: dict | None, weight
             s.append(signal("Bike-to-run sessions (last 6 weeks)", b, str(b), 2, 1,
                             "rule of thumb: a few in the last 8-10 weeks",
                             "Add a short run straight after a ride."))
-            ftp = (cfg.get("athlete") or {}).get("ftp_w")
-            if ftp and weight:
-                g["wkg"] = f"{ftp / weight:.2f} W/kg (FTP {ftp} W, {weight:g} kg)"
+            if race.get("last_result"):
+                g["tri"] = race["last_result"]          # filled in by tri_estimate() in collect()
         if easy is not None:
             s.append(signal("Easy sessions (share of run and ride time, 4 weeks)", easy, f"{easy}%", 70, 55,
                             "Garmin's label for each session (recovery or aerobic base); about 80% easy is the usual "
                             "advice, less in a build with a race", "Keep easy days really easy."))
         out.append(g)
+    return out
+
+
+# ── triathlon: today's estimate from last year's result ─────────────────────
+LEGS = {"tri_sprint": (750, 20, 5), "tri_olympic": (1500, 40, 10)}
+WINDOW = 56                                            # days of training compared (8 weeks)
+
+
+def _median(xs: list[float]) -> float | None:
+    xs = sorted(xs)
+    return (xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2) if xs else None
+
+
+def swim_pace(acts: list[dict], end: dt.date) -> tuple[float | None, int]:
+    """Median training pace (s/100 m) of swims of 400 m or more in the WINDOW days up to `end`, and how many."""
+    paces = [a["duration_min"] * 60 / (_swim_m(a) / 100) for a in _between(acts, end - dt.timedelta(days=WINDOW - 1),
+             end + dt.timedelta(days=1), "swim") if _real_swim(a) and _swim_m(a) >= 400 and a.get("duration_min")]
+    return _median(paces), len(paces)
+
+
+def ride_power(acts: list[dict], end: dt.date) -> float | None:
+    """Best average power of a ride of 20 minutes or more in the WINDOW days up to `end`."""
+    ps = [a.get("power_w") or a.get("avg_power") for a in _between(acts, end - dt.timedelta(days=WINDOW - 1),
+          end + dt.timedelta(days=1), "bike") if (a.get("duration_min") or 0) >= 20]
+    ps = [p for p in ps if isinstance(p, (int, float)) and p > 0]
+    return max(ps) if ps else None
+
+
+def tri_estimate(last: dict, kind: str, acts_now: list[dict], acts_then: list[dict], today: dt.date,
+                 pred_now: dict | None, pred_then: dict | None) -> dict:
+    """Each leg of last year's race scaled by how that sport's form changed since then:
+    run by Garmin's 5 km prediction, bike by best 20'+ ride power (speed ~ power^(1/3) on the flat),
+    swim by median training pace. A leg without data on both sides keeps last year's time."""
+    then = dt.date.fromisoformat(str(last["date"]))
+    swim_m, bike_km, run_km = LEGS.get(kind, LEGS["tri_sprint"])
+    out = {"date": then.isoformat(), "legs": []}
+
+    def leg(name, last_s, ratio, basis, pace):
+        est = last_s * ratio if ratio else last_s
+        out["legs"].append({"leg": name, "last": last_s, "est": round(est), "known": ratio is not None,
+                            "basis": basis, "pace_last": pace(last_s), "pace_est": pace(est)})
+
+    sn, nn = swim_pace(acts_now, today)
+    st, nt = swim_pace(acts_then, then)
+    leg("Swim", _parse_time(last["swim"]), sn / st if sn and st and nn >= 2 and nt >= 2 else None,
+        f"training pace {clock(sn)} /100 m now vs {clock(st)} before last year's race" if sn and st and nn >= 2 and nt >= 2
+        else "not enough swims to compare (needs 2+ of 400 m in the last 8 weeks): last year's time kept",
+        lambda s: f"{clock(s / (swim_m / 100))} /100 m")
+    pn, pt = ride_power(acts_now, today), ride_power(acts_then, then)
+    leg("Bike", _parse_time(last["bike"]), (pt / pn) ** (1 / 3) if pn and pt else None,
+        f"best 20'+ ride {pn:.0f} W now vs {pt:.0f} W before last year's race" if pn and pt
+        else "no ride power to compare: last year's time kept",
+        lambda s: f"{bike_km / (s / 3600):.1f} km/h")
+    rn, rt = (pred_now or {}).get("5k"), (pred_then or {}).get("5k")
+    leg("Run", _parse_time(last["run"]), rn / rt if rn and rt else None,
+        f"Garmin's 5 km prediction {clock(rn)} now vs {clock(rt)} then" if rn and rt
+        else "no Garmin prediction from then: last year's time kept",
+        lambda s: f"{clock(s / run_km)} /km")
+    total_last = _parse_time(last["total"])
+    trans = max(0.0, total_last - sum(x["last"] for x in out["legs"]))
+    out["legs"].append({"leg": "Transitions", "last": round(trans), "est": round(trans), "known": True,
+                        "basis": "kept as last year", "pace_last": "", "pace_est": ""})
+    out["total_last"], out["total_est"] = round(total_last), round(sum(x["est"] for x in out["legs"]))
     return out
 
 
@@ -451,6 +513,21 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
     ago = today - dt.timedelta(days=WEEK)
     pred_then = next((p for d, p in reversed(preds) if d <= ago.isoformat()), None)
     goals_now, goals_then = goals(cfg, acts, today, pred, weight), goals(cfg, acts, ago, pred_then, weight)
+    for g in goals_now:                       # triathlon: today's estimate from last year's result
+        race = next((r for r in cfg.get("races") or [] if (r.get("name") or r.get("kind")) == g["name"]), {})
+        last = race.get("last_result")
+        if last:
+            try:
+                d0 = dt.date.fromisoformat(str(last["date"]))
+                lo = d0 - dt.timedelta(days=WINDOW)
+                then_acts = S.merge(G.fetch_activities(api, lo, d0), S.fetch(lo, d0))[0]
+                pred_at = prediction_history(api, d0 - dt.timedelta(days=10), d0)
+                pred_race = pred_at[max(pred_at)] if pred_at else next(
+                    (r["pred"] for dd, r in sorted(health.items(), reverse=True) if dd <= d0.isoformat() and r.get("pred")), None)
+                g["tri"] = tri_estimate(last, race.get("kind", ""), acts, then_acts, today, pred, pred_race)
+            except Exception as e:  # noqa: BLE001 — a nicety
+                log.warning("Couldn't estimate the triathlon: %s", e)
+                g.pop("tri", None)
     for g in goals_now:                       # each signal's value a week ago, for its coloured change
         then = next((x for x in goals_then if x["name"] == g["name"]), None)
         if then:

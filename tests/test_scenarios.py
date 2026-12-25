@@ -2992,6 +2992,27 @@ def test_training_history_fills_back_in_chunks_and_weighins_go_to_garmin_once():
         added.clear()
         assert B.to_garmin(api, Path(tmp), d) == 0 and not added
 
+
+def test_triathlon_estimate_scales_each_leg_by_that_sports_form():
+    from coach import insights as I
+    last = {"date": "2026-06-28", "swim": "13:00", "bike": "30:34", "run": "21:40", "total": "1:11:14"}
+    def swim(d, m, mins):
+        return {"date": d, "sport": "swim", "swum_m": m, "duration_min": mins}
+    then = [swim("2026-06-16", 1000, 22), swim("2026-06-22", 1000, 22),
+            {"date": "2026-06-23", "sport": "bike", "duration_min": 40, "power_w": 220}]
+    now = [swim("2026-12-10", 1000, 20), swim("2026-12-20", 1000, 20),
+           {"date": "2026-12-18", "sport": "bike", "duration_min": 45, "avg_power": 240}]
+    t = I.tri_estimate(last, "tri_sprint", now, then, dt.date(2026, 12, 25), {"5k": 1260}, {"5k": 1200})
+    legs = {x["leg"]: x for x in t["legs"]}
+    assert legs["Swim"]["est"] < 780 and legs["Swim"]["pace_est"].endswith("/100 m")        # faster in training: faster swim
+    assert legs["Bike"]["est"] < 1834 and legs["Bike"]["pace_est"].endswith("km/h")          # more power: faster ride
+    assert legs["Run"]["est"] == round(1300 * 1260 / 1200)                                     # slower prediction: slower run
+    assert legs["Transitions"]["est"] == 360 and t["total_last"] == 4274
+    assert t["total_est"] == sum(x["est"] for x in t["legs"])
+    # no data now: last year's time, marked unknown
+    t2 = I.tri_estimate(last, "tri_sprint", [], then, dt.date(2026, 12, 25), None, None)
+    assert all(x["est"] == x["last"] for x in t2["legs"]) and not t2["legs"][0]["known"]
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

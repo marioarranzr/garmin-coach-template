@@ -32,6 +32,9 @@ plan_start: 2026-10-12
 #         tri (any other distance: distances: 1.5-40-10, swim-bike-run km)
 #         bike (with distance_km and elevation_m)
 #   priority: A = main goal (full taper) | B = tune-up race (3 easy days, quick recovery)
+#   goal_time: "1:30:00" (optional) the dashboard shows the gap to Garmin's predicted time
+#   last_result: (optional, triathlons) your splits the last time you raced it; the dashboard estimates
+#     today's time from them: {date: 2026-06-28, swim: "13:00", bike: "30:34", run: "21:40", total: "1:11:14"}
 races:
   - name: "Zürcher Silvesterlauf"
     date: 2026-12-13

@@ -39,6 +39,8 @@ CSS = """
 .chg-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
 .chg-0{color:var(--muted);background:var(--s2)}
 .cv p{font-size:.84rem;line-height:1.6;margin:4px 0 6px;max-width:80ch}
+.tri td:nth-child(5){font-size:.74rem;max-width:280px}
+@media (max-width:600px){.tri td:nth-child(5){display:none}}
 .cl{margin:4px 0 4px 18px;font-size:.82rem;line-height:1.6;color:var(--fg)}
 """
 
@@ -272,8 +274,13 @@ def goals_tab(ins: dict, private: bool = True) -> str:
             weekly = f'<div class="strip-sub">{chip(moved, 0, "down", "time")} this week</div>' if moved is not None else ""
             tiles.append(f'<div class="strip-item"><div class="strip-lbl">Predicted time today</div>'
                          f'<div class="strip-val">{_e(g["predicted"])}</div><div class="strip-sub">{_e(sub)}</div>{weekly}</div>')
-        if g.get("wkg"):
-            tiles.append(_tile("Bike power to weight", g["wkg"].split(" (")[0], g["wkg"].split(" (")[1].rstrip(")")))
+        tri = g.get("tri") if isinstance(g.get("tri"), dict) and g["tri"].get("legs") else None
+        if tri:
+            moved = tri["total_est"] - tri["total_last"]
+            tiles.append(f'<div class="strip-item"><div class="strip-lbl">Estimated time if the race were today</div>'
+                         f'<div class="strip-val">{_e(clock(tri["total_est"]))}</div>'
+                         f'<div class="strip-sub">last time {_e(clock(tri["total_last"]))} · {_day(tri["date"])}</div>'
+                         f'<div class="strip-sub">{chip(tri["total_est"], tri["total_last"], "down", "time")} vs last time</div></div>')
         rows = "".join(
             f'<tr><td><span class="st st-{s["state"]}-t">{_STATE[s["state"]][0]} {_STATE[s["state"]][1]}</span></td>'
             f'<td><strong>{_e(s["label"])}: {_e(s["value"])}</strong> '
@@ -281,6 +288,16 @@ def goals_tab(ins: dict, private: bool = True) -> str:
             f'<div class="muted">{_e(s["reference"])}'
             f'{"" if s["state"] in ("ok", "unknown") else ". " + _e(s["tip"])}</div></td></tr>' for s in g["signals"])
         strip = f'<div class="strip" style="padding:0 0 10px">{"".join(tiles)}</div>' if tiles else ""
+        if tri:
+            legs = "".join(
+                f'<tr><td><strong>{_e(x["leg"])}</strong></td>'
+                f'<td><strong>{_e(clock(x["est"]))}</strong><div class="muted">{_e(x["pace_est"])}'
+                f'{"" if x["known"] else " · no data, last time kept"}</div></td>'
+                f'<td>{_e(clock(x["last"]))}<div class="muted">{_e(x["pace_last"])}</div></td>'
+                f'<td>{chip(x["est"], x["last"], "down", "time") if x["known"] and x["leg"] != "Transitions" else ""}</td>'
+                f'<td class="muted">{_e(x["basis"])}</td></tr>' for x in tri["legs"])
+            strip += ('<div class="ch" style="margin-bottom:10px"><table class="sg tri"><tr class="muted"><td></td><td>Today</td>'
+                      f'<td>Last time</td><td></td><td>Based on</td></tr>{legs}</table></div>')
         out.append(head + strip + f'<div class="ch"><table class="sg">{rows}</table></div>')
     if private:
         out.append(coach_card(ins))

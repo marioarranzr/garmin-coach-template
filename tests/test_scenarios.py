@@ -2940,6 +2940,15 @@ def test_dashboard_insight_tabs_and_password_lock():
     assert SV.merge([run], [dict(s, sport="run", type="run")])[0][0]["sport"] == "run"
     api.get_race_predictions = lambda s, e, t: [{"calendarDate": "2026-09-01", "timeHalfMarathon": 6240.0}, {"calendarDate": "x"}]
     assert I.prediction_history(api, d, d) == {"2026-09-01": {"hm": 6240.0}}
+    # week-on-week changes: green when better, red when worse, grey when neither is better
+    from coach import insights_html as IH
+    assert "chg-good" in IH.chip(5700, 5760, "down", "time") and "−1:00" in IH.chip(5700, 5760, "down", "time")
+    assert "chg-bad" in IH.chip(48, 46, "down", unit=" bpm") and "+2 bpm" in IH.chip(48, 46, "down", "int", " bpm")
+    assert "chg-0" in IH.chip(74.6, 75.1, None, unit=" kg") and "same" in IH.chip(30, 30, "up")
+    ch = {c["label"]: c for c in data["insights"]["changes"]}
+    assert "Running, last 7 days" in ch and "Fitness (42-day load)" in ch
+    assert all("before" in s_ for g_ in data["insights"]["goals"] for s_ in g_["signals"])
+    assert "This week" in private and "HRV (7-day average)" not in public
     assert I.records(api) == [{"label": "Best 5 km (Garmin record)", "value": "19:40", "date": "2026-05-01", "type": 3}]
     locked = K.lock(private, "correct horse")
     assert "HRV last night" not in locked

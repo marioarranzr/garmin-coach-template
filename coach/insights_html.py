@@ -7,6 +7,8 @@ import html
 from .insights import clock
 
 BLUE, ORANGE, GREEN = "#3987e5", "#d95926", "#199e70"
+PRIVATE = {"HRV (7-day average)", "Resting heart rate (7-day avg)", "Sleep (7-day average)",
+           "Weight (7-day average)", "Muscle mass (7-day average)"}
 _STATE = {"ok": ("✓", "On track"), "building": ("◐", "Building"), "gap": ("!", "Work on this"), "unknown": ("?", "No data")}
 
 CSS = """
@@ -25,6 +27,11 @@ CSS = """
 .st{white-space:nowrap;font-weight:600;font-size:.74rem}
 .st-ok-t{color:var(--ok)}.st-building-t{color:var(--warn)}.st-gap-t{color:#ff7b6b}.st-unknown-t{color:var(--muted)}
 .tip-hit{fill:transparent}
+.chg{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 7px;border-radius:99px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chg-good{color:#1cc47a;background:color-mix(in srgb,#1cc47a 14%,transparent)}
+.chg-bad{color:#ff7b6b;background:color-mix(in srgb,#ff7b6b 14%,transparent)}
+.chg-warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.chg-0{color:var(--muted);background:var(--s2)}
 .cv p{font-size:.84rem;line-height:1.6;margin:4px 0 6px;max-width:80ch}
 .cl{margin:4px 0 4px 18px;font-size:.82rem;line-height:1.6;color:var(--fg)}
 """
@@ -137,6 +144,56 @@ def bar_chart(title: str, note: str, points: list[tuple[str, float]], colour: st
     return _card(title, note, "".join(svg) + _table([(_day(d), _fmt(v)) for d, v in points]))
 
 
+def chip(now, before, better, kind: str = "num", unit: str = "") -> str:
+    """A small coloured change: green when it moved the good way, red the other way, grey when neither is better.
+    Arrow and sign too, so it doesn't rely on colour."""
+    if now is None or before is None:
+        return '<span class="chg chg-0">new</span>' if now is not None and before is None and kind != "skip" else ""
+    d = now - before
+    if kind == "time":
+        if abs(d) < 1:
+            return '<span class="chg chg-0">= same</span>'
+        text = ("−" if d < 0 else "+") + clock(abs(d))
+    else:
+        step = 1 if kind == "int" else 0.1 if abs(d) < 10 else 1
+        if abs(d) < step / 2:
+            return '<span class="chg chg-0">= same</span>'
+        text = (f"{d:+.0f}" if step >= 1 else f"{d:+.1f}").replace("-", "−") + unit
+    if better == "caution":
+        cls = "warn"
+    elif better is None:
+        cls = "0"
+    else:
+        cls = "good" if (d > 0) == (better == "up") else "bad"
+    return f'<span class="chg chg-{cls}">{"▲" if d > 0 else "▼"} {_e(text)}</span>'
+
+
+def _show(v, kind: str, unit: str) -> str:
+    if v is None:
+        return "—"
+    if kind == "time":
+        return clock(v)
+    if kind == "int":
+        return f"{v:.0f}{unit}"
+    return f"{v:.2f}{unit}" if abs(v) < 5 else f"{v:.1f}{unit}".replace(".0" + unit, unit) if unit else _fmt(v)
+
+
+def changes_html(ins: dict) -> str:
+    """The week at a glance: each key number now and how it moved since 7 days ago."""
+    items = ins.get("changes") or []
+    if not items:
+        return ""
+    tiles = "".join(
+        f'<div class="strip-item"><div class="strip-lbl">{_e(c["label"])}</div>'
+        f'<div class="strip-val">{_e(_show(c["now"], c["kind"], c["unit"]))}</div>'
+        f'<div class="strip-sub">{chip(c["now"], c["before"], c["better"], c["kind"], c["unit"])}'
+        f'{" · " + _e(c["note"]) if c.get("note") else ""}</div></div>' for c in items)
+    return ('<h2 class="sh">This week <span class="sh-note">change since 7 days ago · '
+            '<span class="chg chg-good">▲ better</span> <span class="chg chg-bad">▼ worse</span> '
+            '<span class="chg chg-0">no better/worse</span></span></h2>'
+            f'<div class="strip" style="padding-top:0">{tiles}</div>')
+
+
 def _tile(label: str, value: str, sub: str = "") -> str:
     return (f'<div class="strip-item"><div class="strip-lbl">{_e(label)}</div>'
             f'<div class="strip-val">{_e(value)}</div><div class="strip-sub">{_e(sub)}</div></div>')
@@ -190,7 +247,8 @@ def today_tab(ins: dict, private: bool, session_html: str) -> str:
     tiles.append(_tile("Leg fatigue", legs["level"].title(), "last 3 days against your usual"))
     locked = "" if private else ('<p class="empty-note">Sleep, HRV, heart rate and body data are hidden: this page has no '
                                  'password yet (add the DASHBOARD_PASSWORD secret).</p>')
-    return f'<div class="strip">{"".join(tiles)}</div>{locked}<h2 class="sh">Today\'s session</h2>{session_html}'
+    return (f'<div class="strip">{"".join(tiles)}</div>{locked}<h2 class="sh">Today\'s session</h2>{session_html}'
+            + changes_html(dict(ins, changes=[c for c in ins.get("changes") or [] if private or c["label"] not in PRIVATE])))
 
 
 def _list(title: str, items) -> str:
@@ -228,12 +286,17 @@ def goals_tab(ins: dict, private: bool = True) -> str:
             gap = g.get("gap_s")
             sub = ("Garmin's estimate" if gap is None else
                    f"goal {g['goal']}: {clock(abs(gap))} {'to find' if gap > 0 else 'in hand'}")
-            tiles.append(_tile("Predicted time today", g["predicted"], sub))
+            moved = g.get("predicted_change_s")
+            weekly = f'<div class="strip-sub">{chip(moved, 0, "down", "time")} this week</div>' if moved is not None else ""
+            tiles.append(f'<div class="strip-item"><div class="strip-lbl">Predicted time today</div>'
+                         f'<div class="strip-val">{_e(g["predicted"])}</div><div class="strip-sub">{_e(sub)}</div>{weekly}</div>')
         if g.get("wkg"):
             tiles.append(_tile("Bike power to weight", g["wkg"].split(" (")[0], g["wkg"].split(" (")[1].rstrip(")")))
         rows = "".join(
             f'<tr><td><span class="st st-{s["state"]}-t">{_STATE[s["state"]][0]} {_STATE[s["state"]][1]}</span></td>'
-            f'<td><strong>{_e(s["label"])}: {_e(s["value"])}</strong><div class="muted">{_e(s["reference"])}'
+            f'<td><strong>{_e(s["label"])}: {_e(s["value"])}</strong> '
+            f'{chip(s.get("num"), s.get("before"), "up", "num") if isinstance(s.get("num"), (int, float)) else ""}'
+            f'<div class="muted">{_e(s["reference"])}'
             f'{"" if s["state"] in ("ok", "unknown") else ". " + _e(s["tip"])}</div></td></tr>' for s in g["signals"])
         strip = f'<div class="strip" style="padding:0 0 10px">{"".join(tiles)}</div>' if tiles else ""
         out.append(head + strip + f'<div class="ch"><table class="sg">{rows}</table></div>')

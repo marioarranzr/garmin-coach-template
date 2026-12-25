@@ -263,7 +263,7 @@ def _parse_time(text) -> float | None:
 # ── goals ────────────────────────────────────────────────────────────────────
 def signal(label: str, value: float | None, shown: str, ok: float, building: float, reference: str, tip: str) -> dict:
     state = "unknown" if value is None else "ok" if value >= ok else "building" if value >= building else "gap"
-    return {"label": label, "value": shown, "state": state, "reference": reference, "tip": tip}
+    return {"label": label, "value": shown, "num": value, "state": state, "reference": reference, "tip": tip}
 
 
 def goals(cfg: dict, acts: list[dict], today: dt.date, pred: dict | None, weight: float | None) -> list[dict]:
@@ -328,6 +328,69 @@ def goals(cfg: dict, acts: list[dict], today: dt.date, pred: dict | None, weight
     return out
 
 
+# ── week on week ─────────────────────────────────────────────────────────────
+WEEK = 7
+
+
+def _at(points: list[tuple[str, float]], day: dt.date) -> float | None:
+    """The latest value on or before `day` (within 10 days)."""
+    vals = [(d, v) for d, v in points if v is not None and d <= day.isoformat()
+            and d >= (day - dt.timedelta(days=10)).isoformat()]
+    return vals[-1][1] if vals else None
+
+
+def _avg(points: list[tuple[str, float]], end: dt.date, days: int = WEEK) -> float | None:
+    lo = (end - dt.timedelta(days=days - 1)).isoformat()
+    vals = [v for d, v in points if lo <= d <= end.isoformat() and v is not None]
+    return round(sum(vals) / len(vals), 2) if vals else None
+
+
+def change(label: str, now, before, better: str | None, kind: str = "num", unit: str = "", note: str = "") -> dict:
+    """One week-on-week change. better: "up", "down" or None (neither is better, shown grey)."""
+    return {"label": label, "now": now, "before": before, "better": better, "kind": kind, "unit": unit, "note": note}
+
+
+def week_changes(acts: list[dict], health: dict, body: list[dict], fitness: list, vo2: list, preds: list,
+                 eff: list, today: dt.date) -> list[dict]:
+    ago = today - dt.timedelta(days=WEEK)
+    end = today + dt.timedelta(days=1)
+
+    def km(start, stop):
+        return round(sum(a["distance_km"] or 0 for a in _between(acts, start, stop, "run")), 1)
+
+    def longest(day):
+        return max((a["distance_km"] or 0 for a in _between(acts, day - dt.timedelta(days=41), day + dt.timedelta(days=1), "run")),
+                   default=0)
+
+    def hs(key):
+        return [(d, r.get(key)) for d, r in sorted(health.items())]
+
+    ctl = [(d, c) for d, c, _ in fitness]
+    hm = [(d, p["hm"]) for d, p in preds if p.get("hm")]
+    k10 = [(d, p["10k"]) for d, p in preds if p.get("10k")]
+    weight = [(r["date"], r.get("weight_kg")) for r in body]
+    muscle = [(r["date"], r.get("muscle_kg")) for r in body]
+    run_now, run_before = km(today - dt.timedelta(days=WEEK - 1), end), km(ago - dt.timedelta(days=WEEK - 1), ago + dt.timedelta(days=1))
+    ramp = (run_now - run_before) / run_before if run_before else 0
+    out = [
+        change("Predicted half marathon", _at(hm, today), _at(hm, ago), "down", "time"),
+        change("Predicted 10 km", _at(k10, today), _at(k10, ago), "down", "time"),
+        change("VO2 max (running)", _at(vo2, today), _at(vo2, ago), "up"),
+        change("Fitness (42-day load)", _at(ctl, today), _at(ctl, ago), "up"),
+        # more running is good, but a jump of more than ~30 % in a week is a classic injury risk: shown amber
+        change("Running, last 7 days", run_now, run_before, "up" if ramp <= 0.3 or run_before < 10 else "caution", unit=" km",
+               note="big jump: build gradually" if ramp > 0.3 and run_before >= 10 else ""),
+        change("Longest run (6 weeks)", longest(today), longest(ago), "up", unit=" km"),
+        change("Aerobic efficiency", _at(eff, today), _at(eff, ago), "up", note="metres per heartbeat, easy runs"),
+        change("HRV (7-day average)", _avg(hs("hrv"), today), _avg(hs("hrv"), ago), "up", unit=" ms", kind="int"),
+        change("Resting heart rate (7-day avg)", _avg(hs("rhr"), today), _avg(hs("rhr"), ago), "down", unit=" bpm"),
+        change("Sleep (7-day average)", _avg(hs("sleep_h"), today), _avg(hs("sleep_h"), ago), "up", unit=" h"),
+        change("Weight (7-day average)", _avg(weight, today), _avg(weight, ago), None, unit=" kg"),
+        change("Muscle mass (7-day average)", _avg(muscle, today), _avg(muscle, ago), "up", unit=" kg"),
+    ]
+    return [c for c in out if c["now"] is not None]
+
+
 # ── everything together ──────────────────────────────────────────────────────
 def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
     start = today - dt.timedelta(weeks=ACT_WEEKS)
@@ -354,17 +417,31 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
             fitness.append((day.isoformat(), round(ctl, 1), round(atl, 1)))
         day += dt.timedelta(days=1)
 
+    effs = efficiency(acts)
+    vo2 = sorted({a["date"]: a["vo2max"] for a in acts if a["sport"] == "run" and a.get("vo2max")}.items())
+    ago = today - dt.timedelta(days=WEEK)
+    pred_then = next((p for d, p in reversed(preds) if d <= ago.isoformat()), None)
+    goals_now, goals_then = goals(cfg, acts, today, pred, weight), goals(cfg, acts, ago, pred_then, weight)
+    for g in goals_now:                       # each signal's value a week ago, for its coloured change
+        then = next((x for x in goals_then if x["name"] == g["name"]), None)
+        if then:
+            before = {s["label"]: s.get("num") for s in then["signals"]}
+            for s in g["signals"]:
+                s["before"] = before.get(s["label"])
+            if pred and pred_then and pred.get("hm") and pred_then.get("hm"):
+                g["predicted_change_s"] = round(pred["hm"] - pred_then["hm"])
     return {
         "today": today.isoformat(),
+        "changes": week_changes(acts, health, weighins, fitness, vo2, preds, effs, today),
         "health": health,
         "body": weighins,
         "form": L.fitness(acts, today, cfg),
         "legs": L.leg_fatigue(acts, today, cfg),
         "fitness": fitness,
         "weekly": weekly(acts, today),
-        "goals": goals(cfg, acts, today, pred, weight),
-        "efficiency": efficiency(acts),
-        "vo2max": sorted({a["date"]: a["vo2max"] for a in acts if a["sport"] == "run" and a.get("vo2max")}.items()),
+        "goals": goals_now,
+        "efficiency": effs,
+        "vo2max": vo2,
         "predicted_hm": [(d, p["hm"]) for d, p in preds if p.get("hm")],
         "records": (recs := records(api)),
         "bests": bests(acts, skip_avg=bool(recs)),

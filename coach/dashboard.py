@@ -1416,10 +1416,16 @@ function updateData(btn){
     if(n>40)return fail("Taking long: reload in a minute");
     runs().then(function(rs){
       var run=rs.find(function(w){return w.id===id;});
-      if(run&&run.status==="completed"){say("Done, loading&hellip;");setTimeout(function(){location.reload();},6000);}
+      if(run&&run.status==="completed"){say("Done, loading&hellip;");published(0);}
       else setTimeout(function(){watch(id,n+1);},5000);
     }).catch(function(e){if(e==="token")fail("Token not valid: click again");else setTimeout(function(){watch(id,n+1);},5000);});
   }
+  // the host may take a minute to serve the new page: reload when it changes, or after 90 s (nothing new)
+  function stamp(){return fetch(location.href,{method:"HEAD",cache:"no-store"}).then(function(x){
+    return x.headers.get("etag")||x.headers.get("last-modified")||"";}).catch(function(){return "";});}
+  var before=stamp();
+  function published(n){Promise.all([before,stamp()]).then(function(s){
+    if((n>0&&s[1]&&s[1]!==s[0])||n>=18)location.reload(); else setTimeout(function(){published(n+1);},5000);});}
   btn.disabled=true; say("Updating&hellip;");
   runs().then(function(rs){
     // one update every 30 minutes: a run started in that time (maybe by a double click) is the update

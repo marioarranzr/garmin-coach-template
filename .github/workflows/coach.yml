@@ -104,27 +104,44 @@ jobs:
             python -m coach run --auto ${{ inputs.replan && '--force' || '' }}   # manual run: today, or tomorrow after the evening plan time (a plan already checked stays unless something is new)
           fi
 
-      # Publishes the dashboard: on Cloudflare Pages (free, 500 deploys a month) when CLOUDFLARE_API_TOKEN and
-      # CLOUDFLARE_ACCOUNT_ID are set, else on Netlify. Skipped when nothing on the page changed since last time.
+      # Publishes the dashboard: to a branch of this repository when the variable DASHBOARD_BRANCH is set (for your
+      # own server, e.g. Coolify on a NAS), else on Cloudflare Pages (free, 500 deploys a month) when
+      # CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are set, else on Netlify. Skipped when nothing on the page changed since last time.
       - name: Export and deploy dashboard
         if: steps.guard.outputs.run == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_PROJECT: garmin-coach
+          DASHBOARD_BRANCH: ${{ vars.DASHBOARD_BRANCH }}          # optional: publish to this branch instead
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
           DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}   # optional: locks the page and shows health data
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] && { [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; }; then
-            echo "No Cloudflare or Netlify secrets: skipping dashboard deploy."
+          if [ -z "$DASHBOARD_BRANCH" ] && [ -z "$CLOUDFLARE_API_TOKEN" ] && { [ -z "$NETLIFY_AUTH_TOKEN" ] || [ -z "$NETLIFY_SITE_ID" ]; }; then
+            echo "No dashboard branch, Cloudflare or Netlify secrets: skipping dashboard deploy."
             exit 0
           fi
           python -m coach export-dashboard --output output
           ls -l output/index.html
-          if [ -f output/UNCHANGED ]; then
+          # a branch that doesn't exist yet is published even if the page is the same as on the previous host
+          if [ -f output/UNCHANGED ] && { [ -z "$DASHBOARD_BRANCH" ] || git ls-remote --exit-code --heads origin "$DASHBOARD_BRANCH" >/dev/null; }; then
             echo "Nothing new on the page: not publishing."
             exit 0
+          fi
+          if [ -n "$DASHBOARD_BRANCH" ]; then
+            case "$DASHBOARD_BRANCH" in main|master|"$GITHUB_REF_NAME") echo "::error::DASHBOARD_BRANCH must be its own branch"; exit 1;; esac
+            # one commit with only the page, replaced on every publish, so the repository doesn't grow
+            site=$(mktemp -d); cp output/index.html "$site/"
+            index=$(mktemp -u)
+            tree=$(GIT_INDEX_FILE="$index" git --work-tree="$site" add -A && GIT_INDEX_FILE="$index" git write-tree)
+            commit=$(GIT_AUTHOR_NAME=garmin-coach-bot GIT_COMMITTER_NAME=garmin-coach-bot \
+              GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
+              GIT_COMMITTER_EMAIL="41898282+github-actions[bot]@users.noreply.github.com" \
+              git commit-tree "$tree" -m "Dashboard")
+            git push --force origin "$commit:refs/heads/$DASHBOARD_BRANCH" \
+              && cp output/page.sha256 data/coach_log/page.sha256
+            exit $?
           fi
           # _headers tells the host to serve index.html as text/html
           printf '/index.html\n  Content-Type: text/html; charset=utf-8\n' > output/_headers

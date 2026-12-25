@@ -675,7 +675,12 @@ use, so the latest one is kept encrypted in `data/withings_token.enc`, like
 Strava's. No scale? Send readings as a Todoist note ("weight 74.2, muscle 62.9")
 and they land in the same file.
 
-### 6. Optional: dashboard on Cloudflare Pages (free) or Netlify
+### 6. Optional: dashboard on your own server, Cloudflare Pages (free) or Netlify
+
+**Your own server (e.g. Coolify on a NAS).** Add a repository **variable** `DASHBOARD_BRANCH` = `dashboard`
+(Settings → Secrets and variables → Actions → Variables). Each publish replaces that branch with a single
+commit holding `index.html`; point your server at the branch as a static site. Set `DASHBOARD_PASSWORD`, as
+for any public address. With the variable set, Cloudflare and Netlify aren't used.
 
 **Cloudflare Pages (recommended, free: 500 deploys a month).** Netlify's credit plans charge 15 credits per
 deploy (300 a month free), and the coach publishes after several runs a day. To use Cloudflare instead:

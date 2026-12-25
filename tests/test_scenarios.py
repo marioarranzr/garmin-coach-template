@@ -2909,6 +2909,19 @@ def test_dashboard_insight_tabs_and_password_lock():
     assert 'id="body"' in private and "HRV last night" in private
     assert 'id="body"' not in public and "HRV last night" not in public and 'id="goals"' in public
     assert "__" + "SECTIONS__" not in private
+    # the coach's latest reviews show on the Goals tab, only on a private page (they talk about injuries)
+    data["insights"]["coach"] = {"block": {"file_date": "2026-10-12", "assessment": "Solid block.",
+                                           "priorities": ["Grow the long run"], "avoid": ["Back-to-back runs"]},
+                                 "week": {"file_date": "2026-10-12", "verdict": "on_track", "summary": "Good week.",
+                                          "next_week": ["Keep it easy"], "concerns": []}}
+    data["insights"]["records"] = [{"label": "Best 5 km (Garmin record)", "value": "19:40", "date": "2026-05-01", "type": 3}]
+    private, public = D.render_html(data), D.render_html(data, private=False)
+    assert "Grow the long run" in private and "On track" in private and "Grow the long run" not in public
+    assert "19:40" in private and "19:40" in public
+    api.get_personal_record = lambda: [{"typeId": 3, "value": 1180.4, "activityType": "running",
+                                        "actStartDateTimeLocalFormatted": "2026-05-01 09:00:00"},
+                                       {"typeId": 7, "value": 21100.0, "activityType": "running"}]
+    assert I.records(api) == [{"label": "Best 5 km (Garmin record)", "value": "19:40", "date": "2026-05-01", "type": 3}]
     locked = K.lock(private, "correct horse")
     assert "HRV last night" not in locked
     raw = base64.b64decode(re.search(r'var D="([^"]+)"', locked).group(1))

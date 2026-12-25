@@ -18,7 +18,7 @@ from . import withings as WI
 
 log = logging.getLogger(__name__)
 HEALTH = "data/coach_log/health.json"
-HISTORY_DAYS, BACKFILL_PER_RUN, ACT_WEEKS = 120, 30, 30
+HISTORY_DAYS, BACKFILL_PER_RUN, ACT_WEEKS, SHOW_WEEKS = 120, 30, 40, 26
 
 
 # ── recovery history ─────────────────────────────────────────────────────────
@@ -98,6 +98,33 @@ def gear(api) -> list[dict]:
     return sorted(out, key=lambda x: -x["km"])
 
 
+# ── Garmin's own records and the coach's latest reviews ─────────────────────
+PR_TYPES = {3: "5 km", 4: "10 km", 5: "Half marathon", 6: "Marathon"}     # running record typeIds (time in seconds)
+
+
+def records(api) -> list[dict]:
+    raw = G._safe(getattr(api, "get_personal_record", lambda: []), default=[]) or []
+    out = []
+    for r in raw if isinstance(raw, list) else []:
+        label = PR_TYPES.get(r.get("typeId")) if isinstance(r, dict) else None
+        if label and isinstance(r.get("value"), (int, float)) and r["value"] > 0 \
+                and (r.get("activityType") or "running").startswith("running"):
+            when = str(r.get("actStartDateTimeLocalFormatted") or r.get("prStartTimeGmtFormatted") or "")[:10]
+            out.append({"label": f"Best {label} (Garmin record)", "value": clock(r["value"]), "date": when, "type": r["typeId"]})
+    return sorted(out, key=lambda x: x["type"])
+
+
+def coach_view(root: Path) -> dict:
+    """The coach's latest block review and weekly review (written by the AI coach, saved in data/coach_log)."""
+    out = {}
+    for key, pattern in (("block", "block-*.json"), ("week", "review-*.json")):
+        files = sorted((Path(root) / "data/coach_log").glob(pattern))
+        if files:
+            out[key] = _read_json(files[-1])
+            out[key]["file_date"] = files[-1].stem.split("-", 1)[1]
+    return out
+
+
 # ── training numbers ─────────────────────────────────────────────────────────
 def _d(s: str) -> dt.date:
     return dt.date.fromisoformat(s)
@@ -111,7 +138,7 @@ def _swim_m(a: dict) -> float:
     return a.get("swum_m") or (a.get("distance_km") or 0) * 1000
 
 
-def weekly(acts: list[dict], today: dt.date, weeks: int = 26) -> list[dict]:
+def weekly(acts: list[dict], today: dt.date, weeks: int = SHOW_WEEKS) -> list[dict]:
     mon = today - dt.timedelta(days=today.weekday())
     out = []
     for i in range(weeks - 1, -1, -1):
@@ -166,7 +193,7 @@ def efficiency(acts: list[dict]) -> list[tuple[str, float]]:
     return [(k, round(sum(v) / len(v), 3)) for k, v in sorted(by_week.items())]
 
 
-def bests(acts: list[dict]) -> list[dict]:
+def bests(acts: list[dict], skip_avg: bool = False) -> list[dict]:
     out = []
 
     def add(label, items, key, fmt, pick=max):
@@ -176,7 +203,7 @@ def bests(acts: list[dict]) -> list[dict]:
 
     runs = [a for a in acts if a["sport"] == "run" and a.get("duration_min") and a.get("distance_km")]
     add("Longest run", runs, lambda a: a["distance_km"], lambda a: f"{a['distance_km']:g} km")
-    for km in (5, 10):
+    for km in (() if skip_avg else (5, 10)):
         add(f"Fastest run of {km} km or more (average)", [a for a in runs if a["distance_km"] >= km],
             lambda a: a["duration_min"] / a["distance_km"],
             lambda a: f"{clock(a['duration_min'] / a['distance_km'] * 60)} /km", min)
@@ -294,7 +321,7 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
     while day <= today:
         v = daily.get(day.isoformat(), 0.0)
         ctl, atl = ctl + (v - ctl) * kc, atl + (v - atl) * ka
-        if day >= today - dt.timedelta(weeks=ACT_WEEKS - 6):     # the first weeks only warm the averages up
+        if day >= today - dt.timedelta(weeks=SHOW_WEEKS):     # the weeks before only warm the averages up
             fitness.append((day.isoformat(), round(ctl, 1), round(atl, 1)))
         day += dt.timedelta(days=1)
 
@@ -310,6 +337,8 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
         "efficiency": efficiency(acts),
         "vo2max": sorted({a["date"]: a["vo2max"] for a in acts if a["sport"] == "run" and a.get("vo2max")}.items()),
         "predicted_hm": [(d, p["hm"]) for d, p in preds if p.get("hm")],
-        "bests": bests(acts),
+        "records": (recs := records(api)),
+        "bests": bests(acts, skip_avg=bool(recs)),
+        "coach": coach_view(root),
         "gear": gear(api),
     }

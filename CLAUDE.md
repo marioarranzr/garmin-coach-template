@@ -83,7 +83,7 @@ and ntfy (notifications). Runs on GitHub Actions (`.github/workflows/coach.yml`)
   (a second click joins the run in progress). One-time setup: the page asks
   for a GitHub fine-grained token (Actions: read and write on this repo), kept in the browser's localStorage only.
 - `/api/data` returns the raw JSON for debugging.
-- Today, Goals, Body, Trends, Gear tabs: `coach/insights.py` (numbers, no AI) and `coach/insights_html.py`. Recovery history in `data/coach_log/health.json` (30 days back-filled per run, up to 120). Optional `races[].goal_time` ("1:40:00") shows the gap to Garmin's prediction.
+- Today, Goals, Body, Trends, Gear tabs: `coach/insights.py` (numbers, no AI) and `coach/insights_html.py`. Goals also shows the latest block and weekly review ("What the coach says", private page only); Trends shows Garmin personal records (5 km, 10 km, half, marathon). Recovery history in `data/coach_log/health.json` (30 days back-filled per run, up to 120). Optional `races[].goal_time` ("1:40:00") shows the gap to Garmin's prediction.
 - The published page is encrypted when the `DASHBOARD_PASSWORD` secret is set (`coach/lock.py`); without it, sleep/HRV/body data are not included.
 - Design tokens and schema: `docs/DESIGN_BRIEF.md`, `docs/BACKEND_SCHEMA.md`.
 

@@ -25,6 +25,8 @@ CSS = """
 .st{white-space:nowrap;font-weight:600;font-size:.74rem}
 .st-ok-t{color:var(--ok)}.st-building-t{color:var(--warn)}.st-gap-t{color:#ff7b6b}.st-unknown-t{color:var(--muted)}
 .tip-hit{fill:transparent}
+.cv p{font-size:.84rem;line-height:1.6;margin:4px 0 6px;max-width:80ch}
+.cl{margin:4px 0 4px 18px;font-size:.82rem;line-height:1.6;color:var(--fg)}
 """
 
 JS = """<script>
@@ -176,6 +178,12 @@ def today_tab(ins: dict, private: bool, session_html: str) -> str:
         tile("HRV last night", "hrv", " ms", f"normal range {low:g}–{high:g} ms" if low and high else "")
         tile("Resting heart rate", "rhr", " bpm")
         tile("Body Battery (day's peak)", "battery", "")
+        weights = [(r["date"], r["weight_kg"]) for r in ins["body"] if r.get("weight_kg")]
+        if weights:
+            avg = _rolling(weights)
+            month = [v for d, v in avg if d <= (dt.date.fromisoformat(ins["today"]) - dt.timedelta(days=28)).isoformat()]
+            change = f" · {avg[-1][1] - month[-1]:+.1f} kg in 4 weeks" if month else ""
+            tiles.append(_tile("Weight", f"{weights[-1][1]:.1f} kg", f"7-day average {avg[-1][1]:.1f}{change} · {_day(weights[-1][0])}"))
     tsb = form["tsb"]
     tiles.append(_tile("Form (fitness − fatigue)", f"{tsb:+g}",
                        "fresh" if tsb > 10 else "deep fatigue" if tsb < -20 else "normal training range"))
@@ -185,7 +193,33 @@ def today_tab(ins: dict, private: bool, session_html: str) -> str:
     return f'<div class="strip">{"".join(tiles)}</div>{locked}<h2 class="sh">Today\'s session</h2>{session_html}'
 
 
-def goals_tab(ins: dict) -> str:
+def _list(title: str, items) -> str:
+    items = [i for i in items or [] if i]
+    return f'<div class="blk-h">{_e(title)}</div><ul class="cl">' + "".join(f"<li>{_e(i)}</li>" for i in items) + "</ul>" if items else ""
+
+
+def coach_card(ins: dict) -> str:
+    """What the AI coach concluded in its latest block review and weekly review."""
+    c = ins.get("coach") or {}
+    blk, wk = c.get("block"), c.get("week")
+    if not blk and not wk:
+        return ""
+    verdicts = {"on_track": "On track", "watch": "Watch", "off_track": "Off track"}
+    body = ""
+    if wk:
+        v = verdicts.get(wk.get("verdict"), str(wk.get("verdict") or "").replace("_", " ").capitalize())
+        body += (f'<div class="blk-h">Week of {_day(wk["file_date"])}{": " + _e(v) if v else ""}</div>'
+                 f'<p>{_e(wk.get("summary", ""))}</p>' + _list("Next week", wk.get("next_week"))
+                 + _list("Concerns", wk.get("concerns")))
+    if blk:
+        body += (f'<div class="blk-h" style="margin-top:14px">Block review, {_day(blk["file_date"])}</div>'
+                 f'<p>{_e(blk.get("assessment", ""))}</p>' + _list("Priorities", blk.get("priorities"))
+                 + _list("Avoid", blk.get("avoid")))
+    return ('<h2 class="sh">What the coach says <span class="sh-note">its latest reviews</span></h2>'
+            f'<div class="ch cv">{body}</div>')
+
+
+def goals_tab(ins: dict, private: bool = True) -> str:
     out = []
     for g in ins["goals"]:
         head = f'<h2 class="sh">{_e(g["name"])} <span class="sh-note">{_day(g["date"])} · {g["days"]} days to go</span></h2>'
@@ -203,6 +237,8 @@ def goals_tab(ins: dict) -> str:
             f'{"" if s["state"] in ("ok", "unknown") else ". " + _e(s["tip"])}</div></td></tr>' for s in g["signals"])
         strip = f'<div class="strip" style="padding:0 0 10px">{"".join(tiles)}</div>' if tiles else ""
         out.append(head + strip + f'<div class="ch"><table class="sg">{rows}</table></div>')
+    if private:
+        out.append(coach_card(ins))
     if not out:
         return '<p class="empty-note">No A race ahead: add one in config.yaml.</p>'
     out.append('<p class="empty-note" style="margin-top:14px">These are signals, not a score. The half marathon volume figure '
@@ -255,10 +291,11 @@ def trends_tab(ins: dict) -> str:
         line_chart("Predicted half marathon", "Garmin's estimate over time: down is faster",
                    [("time", BLUE, ins["predicted_hm"])], fmt=clock),
     ]
-    rows = "".join(f'<tr><td>{_e(x["label"])}</td><td><strong>{_e(x["value"])}</strong></td><td class="muted">{_day(x["date"])}</td></tr>'
-                   for x in ins["bests"])
+    rows = "".join(f'<tr><td>{_e(x["label"])}</td><td><strong>{_e(x["value"])}</strong></td>'
+                   f'<td class="muted">{_day(x["date"]) if len(x.get("date") or "") == 10 else ""}</td></tr>'
+                   for x in ins.get("records", []) + ins["bests"])
     return (f'<h2 class="sh">Trends</h2><div class="ig">{"".join(cards)}</div>'
-            f'<h2 class="sh">Bests <span class="sh-note">last 7 months</span></h2><div class="ch"><table class="sg">{rows}</table></div>')
+            f'<h2 class="sh">Bests <span class="sh-note">Garmin records: all time; the rest: last 9 months</span></h2><div class="ch"><table class="sg">{rows}</table></div>')
 
 
 def gear_tab(ins: dict) -> str:

@@ -1470,7 +1470,7 @@ def _insight_tabs(data: dict, private: bool) -> tuple[str, str, str]:
 
     today = next((d for d in data["this_week"] if d["is_today"]), None)
     session = f'<div class="week-list">{_week_row(today)}</div>' if today else '<p class="empty-note">No plan for today.</p>'
-    pages = [("today", IH.today_tab(ins, private, session)), ("goals", IH.goals_tab(ins))]
+    pages = [("today", IH.today_tab(ins, private, session)), ("goals", IH.goals_tab(ins, private))]
     after = tab("goals", "&#x1F3AF;", "Goals")
     if private:
         pages.append(("body", IH.body_tab(ins)))

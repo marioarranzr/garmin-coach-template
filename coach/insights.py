@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 import logging
 from pathlib import Path
 
@@ -430,13 +431,19 @@ def ride_power(acts: list[dict], end: dt.date) -> float | None:
     return max(ps) if ps else None
 
 
+OFF_BIKE = 1.04                                        # running after the bike: ~4 % slower than fresh (rule of thumb)
+RACE_WORDS = re.compile(r"\brace\b(?! ?pace)|lauf\b|\bcarrera|marathon|\b(10|5) ?km?\b|parkrun|wettkampf", re.I)  # "lauf\b": Silvesterlauf
+
+
 def best_run(acts: list[dict], end: dt.date, days: int = 84) -> dict | None:
-    """The hardest real run effort (a race or hard session of 3 km+, Garmin training effect 4+) in the `days` up to
-    `end`, as its 5 km equivalent (Riegel). Easy runs aren't efforts, so they don't count."""
+    """The best real run effort (3 km+) of the `days` up to `end`, as its 5 km equivalent (Riegel): a race
+    (Garmin/Strava event type, or a race-like name) or a hard session (Garmin training effect 4+).
+    Easy runs aren't efforts, so they don't count."""
     best = None
     for a in _between(acts, end - dt.timedelta(days=days - 1), end + dt.timedelta(days=1), "run"):
         km, mins = a.get("distance_km") or 0, a.get("duration_min") or 0
-        hard = (a.get("aerobic_te") or 0) >= 4.0 or (a.get("anaerobic_te") or 0) >= 2.5
+        hard = (a.get("race") or RACE_WORDS.search(a.get("name") or "") or (a.get("aerobic_te") or 0) >= 4.0
+                or (a.get("anaerobic_te") or 0) >= 2.5)
         if km >= 3 and mins and hard:
             eq = mins * 60 * (5 / km) ** RIEGEL
             if best is None or eq < best["eq5k"]:
@@ -447,8 +454,8 @@ def best_run(acts: list[dict], end: dt.date, days: int = 84) -> dict | None:
 def tri_estimate(last: dict, kind: str, acts_now: list[dict], acts_then: list[dict], today: dt.date,
                  pred_now: dict | None, pred_then: dict | None) -> dict:
     """Each leg of last year's race, scaled by how that sport's form changed since then (if the race were today):
-    - run: best real effort of the last 12 weeks vs the 12 weeks before last year's race, as 5 km equivalents
-      (Garmin's 5 km prediction only when there's no effort to compare);
+    - run: best race or hard run of the last 12 weeks as a fresh 5 km (Riegel), +4 % for running off the bike
+      (Garmin's 5 km prediction only when there's no such effort);
     - bike: best 20'+ ride power, speed ~ power^(1/3) on the flat;
     - swim: training pace (allowed to count for at most 3 % faster: pool sets are a weak race predictor), plus a
       penalty for weeks without swimming and for swimming less often than before last year's race (rule of thumb)."""
@@ -484,18 +491,20 @@ def tri_estimate(last: dict, kind: str, acts_now: list[dict], acts_then: list[di
         f"best 20'+ ride {pn:.0f} W now vs {pt:.0f} W before last year's race" if pn and pt
         else "no ride power to compare: last year's time kept",
         lambda s: f"{bike_km / (s / 3600):.1f} km/h")
-    # run
-    en, et = best_run(acts_now, today), best_run(acts_then, before)
-    rn, rt = (pred_now or {}).get("5k"), (pred_then or {}).get("5k")
-
-    def eff(e):
-        return f"{e['name']} {e['km']:.1f} km in {clock(e['time'])} ({_day_short(e['date'])}, ≈{clock(e['eq5k'])} for 5 km)"
-    if en and et:
-        ratio, basis = min(max(en["eq5k"] / et["eq5k"], 0.85), 1.25), f"best effort now: {eff(en)}; then: {eff(et)}"
-    elif rn and rt:
-        ratio, basis = rn / rt, f"no hard run to compare: Garmin's 5 km prediction {clock(rn)} now vs {clock(rt)} then"
+    # run: today's 5 km form from a real effort, plus the cost of running off the bike
+    en = best_run(acts_now, today)
+    rn = (pred_now or {}).get("5k")
+    last_run = _parse_time(last["run"])
+    if en:
+        target = en["eq5k"] * (run_km / 5) ** RIEGEL * OFF_BIKE
+        ratio = target / last_run
+        basis = (f"best effort of the last 12 weeks: {en['name']} {en['km']:.1f} km in {clock(en['time'])} "
+                 f"({_day_short(en['date'])}) ≈ {clock(en['eq5k'])} for 5 km fresh, +4 % off the bike")
+    elif rn:
+        ratio = rn * (run_km / 5) ** RIEGEL * OFF_BIKE / last_run
+        basis = f"no race or hard run in 12 weeks: Garmin's 5 km prediction {clock(rn)} (optimistic), +4 % off the bike"
     else:
-        ratio, basis = None, "no hard run or prediction to compare: last year's time kept"
+        ratio, basis = None, "no hard run or prediction: last year's time kept"
     leg("Run", _parse_time(last["run"]), ratio, basis, lambda s: f"{clock(s / run_km)} /km")
     total_last = _parse_time(last["total"])
     trans = max(0.0, total_last - sum(x["last"] for x in out["legs"]))

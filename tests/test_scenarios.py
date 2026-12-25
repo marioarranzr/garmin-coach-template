@@ -3024,17 +3024,24 @@ def test_triathlon_estimate_scales_each_leg_by_that_sports_form():
            run("2026-12-13", 8.33, 38.98, 4.6), run("2026-12-24", 6.2, 34.4, 3.0)]
     t = I.tri_estimate(last, "tri_sprint", now, then, dt.date(2026, 12, 25), {"5k": 1230}, {"5k": 1240})
     legs = {x["leg"]: x for x in t["legs"]}
-    # run: the race two weeks ago against the 10 km in May (easy runs don't count), not Garmin's prediction
-    eq_now, eq_then = 38.98 * 60 * (5 / 8.33) ** I.RIEGEL, 41.63 * 60 * (5 / 10) ** I.RIEGEL
-    assert legs["Run"]["est"] == round(1300 * eq_now / eq_then) and legs["Run"]["est"] > 1300 and "race" in legs["Run"]["basis"]
+    # run: the race two weeks ago as a fresh 5 km, +4 % off the bike (easy runs don't count), not Garmin's prediction
+    eq_now = 38.98 * 60 * (5 / 8.33) ** I.RIEGEL
+    assert legs["Run"]["est"] == round(eq_now * I.OFF_BIKE) and legs["Run"]["est"] > 1300 and "race" in legs["Run"]["basis"]
     # swim: faster training pace counts for at most 3 %, but 3+ weeks off and fewer swims make it slower than last year
     assert legs["Swim"]["est"] > 780 and "weeks since the last swim" in legs["Swim"]["basis"]
     assert legs["Bike"]["est"] < 1834 and legs["Bike"]["pace_est"].endswith("km/h")
     assert legs["Transitions"]["est"] == 360 and t["total_last"] == 4274
     assert t["total_est"] == sum(x["est"] for x in t["legs"])
     # no hard run now: Garmin's prediction is the fallback; nothing at all: last year's time, marked unknown
-    t1 = I.tri_estimate(last, "tri_sprint", [run("2026-12-20", 6, 33, 2.8)], then, dt.date(2026, 12, 25), {"5k": 1260}, {"5k": 1200})
-    assert next(x for x in t1["legs"] if x["leg"] == "Run")["est"] == round(1300 * 1260 / 1200)
+    easy_run = dict(run("2026-12-20", 6, 33, 2.8), name="Evening Run")
+    t1 = I.tri_estimate(last, "tri_sprint", [easy_run], then, dt.date(2026, 12, 25), {"5k": 1260}, {"5k": 1200})
+    assert next(x for x in t1["legs"] if x["leg"] == "Run")["est"] == round(1260 * I.OFF_BIKE)
+    # a race is found by its event type or its name even without Garmin's training effect
+    named = [{"date": "2026-12-13", "sport": "run", "distance_km": 8.33, "duration_min": 38.98, "name": "Zürcher Silvesterlauf 2026"}]
+    flagged = [{"date": "2026-12-13", "sport": "run", "distance_km": 8.33, "duration_min": 38.98, "name": "Zurich Running", "race": True}]
+    easy = [{"date": "2026-12-13", "sport": "run", "distance_km": 8, "duration_min": 45, "name": "Evening Run", "aerobic_te": 2.9}]
+    assert I.best_run(named, dt.date(2026, 12, 25)) and I.best_run(flagged, dt.date(2026, 12, 25))
+    assert I.best_run(easy, dt.date(2026, 12, 25)) is None
     t2 = I.tri_estimate(last, "tri_sprint", [], [], dt.date(2026, 12, 25), None, None)
     assert all(x["est"] == x["last"] for x in t2["legs"]) and not t2["legs"][0]["known"]
 

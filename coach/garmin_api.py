@@ -178,6 +178,7 @@ def normalize_activity(a: dict) -> dict:
         # for the dashboard only (the coach's load model doesn't read these)
         "power_w": a.get("avgPower"),
         "vo2max": a.get("vO2MaxValue"),
+        "race": ((a.get("eventType") or {}).get("typeKey") or "").lower() == "race",
         "te_label": a.get("trainingEffectLabel"),
         "zones": ([a.get(f"hrTimeInZone_{i}") or 0 for i in range(1, 6)]
                   if any(a.get(f"hrTimeInZone_{i}") for i in range(1, 6)) else None),

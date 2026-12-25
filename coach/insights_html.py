@@ -432,7 +432,6 @@ TREND_JS = r"""<script>
     out.push(lines({title:"Aerobic efficiency",note:"Metres per heartbeat on easy runs, averaged per "+(range==="5Y"?"month":"week")+": up is good",series:[{name:"m/beat",colour:BLUE,pts:eff()}]},from,today));
     out.push(lines({title:"VO2 max (running)",note:"Garmin's estimate",series:[{name:"VO2 max",colour:BLUE,pts:vo2()}]},from,today));
     out.push(lines({title:"Predicted half marathon",note:"Garmin's estimate: down is faster",time:true,thin:true,series:[{name:"time",colour:BLUE,pts:D.pred}]},from,today));
-    if(D.weight) out.push(lines({title:"Weight (kg)",note:"Each weigh-in and the 7-day average",series:[{name:"weigh-in",colour:BLUE,pts:D.weight},{name:"7-day average",colour:ORANGE,pts:D.weight_avg}]},from,today));
     document.getElementById("trend-charts").innerHTML=out.join("");
     document.querySelectorAll(".rng button").forEach(function(b){b.classList.toggle("on",b.dataset.r===range); b.setAttribute("aria-pressed",b.dataset.r===range);});
   }
@@ -451,9 +450,6 @@ def trends_tab(ins: dict, private: bool = True) -> str:
         "fitness": [list(p) for p in ins["fitness"] if p[0] >= cutoff],
         "pred": [[d, v] for d, v in ins["predicted_hm"]],
     }
-    if private:
-        weight = [(r["date"], r["weight_kg"]) for r in ins["body"] if r.get("weight_kg")]
-        data["weight"], data["weight_avg"] = [list(p) for p in weight], [list(p) for p in _rolling(weight)]
     blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     buttons = "".join(f'<button type="button" data-r="{r}">{r}</button>' for r in ("1M", "3M", "6M", "1Y", "5Y"))
     rows = "".join(f'<tr><td>{_e(x["label"])}</td><td><strong>{_e(x["value"])}</strong></td>'

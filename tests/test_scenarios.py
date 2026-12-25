@@ -2949,7 +2949,7 @@ def test_dashboard_insight_tabs_and_password_lock():
     assert "Running, last 7 days" in ch and "Fitness (42-day load)" in ch
     assert all("before" in s_ for g_ in data["insights"]["goals"] for s_ in g_["signals"])
     assert "This week" in private and "HRV (7-day average)" not in public
-    assert 'data-tab="gear"' not in private and 'id="trend-data"' in private and '"weight"' not in public.split('id="trend-data"')[1][:3000]
+    assert 'data-tab="gear"' not in private and 'id="trend-data"' in private and '"weight"' not in private.split('id="trend-data"')[1][:3000]
     assert I.records(api) == [{"label": "Best 5 km (Garmin record)", "value": "19:40", "date": "2026-05-01", "type": 3}]
     locked = K.lock(private, "correct horse")
     assert "HRV last night" not in locked

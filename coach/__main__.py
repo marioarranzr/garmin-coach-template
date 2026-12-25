@@ -12,7 +12,7 @@
     python -m coach strava                # optional: connect Strava (rides that never reach Garmin)
     python -m coach withings              # optional: connect your Withings scale (weight, body composition)
     python -m coach dashboard              # local web page: training status, this week, why
-    python -m coach export-dashboard       # generate dashboard HTML to --output dir (used by CI → Netlify)
+    python -m coach export-dashboard       # generate dashboard HTML to --output dir (used by CI to publish)
     python -m coach update                # brings in the latest template code, keeps your settings
 """
 from __future__ import annotations
@@ -210,7 +210,7 @@ def main(argv=None):
         except Exception as e:  # noqa: BLE001 — the plan pages must still be published
             logging.warning("Couldn't build the new tabs: %s", e)
         page = render_html(data, private=bool(password))
-        # publishing can cost money (Netlify charges per deploy): skip it when nothing on the page changed
+        # hosts limit deploys: skip it when nothing on the page changed
         import hashlib
         same_page = render_html(dict(data, generated_at=""), private=bool(password))
         digest = hashlib.sha256(same_page.encode("utf-8")).hexdigest()

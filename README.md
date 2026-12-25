@@ -43,7 +43,7 @@ Add any of these later; the coach works without all of them.
 | **ntfy** | Push notification to your phone and watch with tomorrow's plan | `NTFY_TOPIC` |
 | **Strava** | Counts rides that only reach Strava (MyWhoosh, Zwift) | `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_REFRESH_TOKEN` |
 | **Withings scale** | Reads your weigh-ins (weight, fat, muscle, water…); the coach sees the 4-week trend (e.g. losing muscle) | `WITHINGS_CLIENT_ID`, `WITHINGS_CLIENT_SECRET`, `WITHINGS_REFRESH_TOKEN` |
-| **Netlify dashboard** | A private web page with your training status, updated after each daily run | `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` |
+| **Web dashboard** | A private web page with your training status, updated after each daily run | `DASHBOARD_BRANCH` or Cloudflare secrets (step 6) |
 
 ## Contents
 
@@ -675,40 +675,27 @@ use, so the latest one is kept encrypted in `data/withings_token.enc`, like
 Strava's. No scale? Send readings as a Todoist note ("weight 74.2, muscle 62.9")
 and they land in the same file.
 
-### 6. Optional: dashboard on your own server, Cloudflare Pages (free) or Netlify
+### 6. Optional: dashboard on your own server, or Cloudflare Pages (free)
 
 **Your own server (e.g. Coolify on a NAS).** Add a repository **variable** `DASHBOARD_BRANCH` = `dashboard`
 (Settings → Secrets and variables → Actions → Variables). Each publish replaces that branch with a single
 commit holding `index.html`; point your server at the branch as a static site. Set `DASHBOARD_PASSWORD`, as
-for any public address. With the variable set, Cloudflare and Netlify aren't used.
+for any public address. With the variable set, Cloudflare isn't used.
 
-**Cloudflare Pages (recommended, free: 500 deploys a month).** Netlify's credit plans charge 15 credits per
-deploy (300 a month free), and the coach publishes after several runs a day. To use Cloudflare instead:
+**Cloudflare Pages (free: 500 deploys a month).**
 1. Create a free account at dash.cloudflare.com. Your **Account ID** is on the account's home page
    (Workers & Pages → right-hand side).
 2. My Profile → API Tokens → Create Token → template **"Edit Cloudflare Workers"** (it includes Pages) → Create.
 3. Add both as GitHub secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The next run creates the
    project `garmin-coach` and prints its address (`https://garmin-coach-xxx.pages.dev`) in the run log.
-With these set, Netlify isn't used. Either way, a run publishes only when something on the page changed.
-
-**Netlify:**
+Either way, a run publishes only when something on the page changed.
 
 **Password.** Add a `DASHBOARD_PASSWORD` secret (a long one: the encrypted page can be downloaded by anyone with
 the address). The page is then encrypted and also shows sleep, HRV, resting heart rate and body data. Without it
 those are left out. Tabs: Today, Week, Goals, Body, Trends, Gear, Log, Strength.
 
-A web page at your own URL showing your training status, this week's plan with coaching
-reasoning, the 12-week trend and all your activities — deployed automatically after each
-daily run.
-
-1. Create a free account at [netlify.com](https://netlify.com) and create a new
-   **empty** site (not from a template; skip the deploy step).
-2. Copy the site's **Site ID** from Site configuration → General.
-3. Go to User settings → Personal access tokens and create a token.
-4. Add both as GitHub secrets: `NETLIFY_AUTH_TOKEN` and `NETLIFY_SITE_ID`.
-
-The next daily run deploys the page. Open it from Actions → Daily workout → the latest run
-summary, or from the Netlify dashboard. Add it to your phone's home screen as a web clip
+The page shows your training status, this week's plan with coaching reasoning, the 12-week trend and your
+activities, and is updated after each daily run. Add it to your phone's home screen as a web clip
 (Safari → Share → Add to Home Screen) for one-tap access.
 
 ### 7. Test it

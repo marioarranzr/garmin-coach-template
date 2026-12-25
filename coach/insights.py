@@ -172,10 +172,10 @@ def prediction_backfill(api, root: Path, today: dt.date, health: dict) -> dict[s
         try:
             got = (prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True)
                    or prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True, kind="monthly"))
-            if not got:
-                raw = api.get_race_predictions(lo.isoformat(), (cur - dt.timedelta(days=1)).isoformat(), "daily")
-                log.warning("Garmin gave no race predictions for %s to %s (answer: %s)", lo, cur - dt.timedelta(days=1),
-                            str(raw)[:300])
+            if not got:                              # Garmin keeps only about half a year of predictions: stop here
+                log.info("No race predictions before %s", cur)
+                cur = target
+                break
         except Exception as e:  # noqa: BLE001 — try again next run
             log.warning("Couldn't read Garmin's older race predictions: %s", e)
             break

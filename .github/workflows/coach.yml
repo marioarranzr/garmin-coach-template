@@ -119,12 +119,21 @@ jobs:
           # _headers tells Netlify to serve index.html as text/html (zip deploy doesn't auto-detect)
           printf '/index.html\n  Content-Type: text/html; charset=utf-8\n' > output/_headers
           cd output && zip /tmp/dashboard.zip index.html _headers
-          curl -sf -X POST \
-            -H "Content-Type: application/zip" \
-            -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
-            --data-binary @/tmp/dashboard.zip \
-            "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys" \
-            | python3 -c "import sys,json; d=json.load(sys.stdin); print('Dashboard:', d.get('deploy_ssl_url') or d.get('url','(deployed)'))"
+          ls -l output/index.html
+          for attempt in 1 2 3; do
+            code=$(curl -s -o /tmp/netlify.json -w "%{http_code}" -X POST \
+              -H "Content-Type: application/zip" \
+              -H "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+              --data-binary @/tmp/dashboard.zip \
+              "https://api.netlify.com/api/v1/sites/$NETLIFY_SITE_ID/deploys")
+            if [ "$code" -lt 300 ]; then
+              python3 -c "import json; d=json.load(open('/tmp/netlify.json')); print('Dashboard:', d.get('deploy_ssl_url') or d.get('url','(deployed)'))"
+              exit 0
+            fi
+            echo "Netlify answered $code: $(head -c 300 /tmp/netlify.json)"
+            sleep 20
+          done
+          exit 1
 
       # The only files the coach commits: your Garmin session (and Strava's token,
       # if connected), encrypted, when they're refreshed, and the week designs (data/coach_log). Everything else is read back from Garmin and Todoist.

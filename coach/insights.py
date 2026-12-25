@@ -18,7 +18,9 @@ from . import withings as WI
 
 log = logging.getLogger(__name__)
 HEALTH = "data/coach_log/health.json"
-HISTORY_DAYS, BACKFILL_PER_RUN, ACT_WEEKS, SHOW_WEEKS = 120, 30, 40, 26
+HISTORY_DAYS, BACKFILL_PER_RUN, ACT_WEEKS = 120, 30, 40
+TRAINING = "data/coach_log/history.json"      # one small row per training day, back to YEARS ago
+YEARS, CHUNK_WEEKS, CHUNKS_PER_RUN = 5, 26, 2
 
 
 # ── recovery history ─────────────────────────────────────────────────────────
@@ -93,24 +95,75 @@ def prediction_history(api, start: dt.date, end: dt.date) -> dict[str, dict]:
     return out
 
 
-# ── gear ─────────────────────────────────────────────────────────────────────
-def gear(api) -> list[dict]:
-    profile = G.find_key(G._safe(getattr(api, "get_device_last_used", lambda: {}), default={}) or {}, "userProfileNumber")
-    if not profile or not hasattr(api, "get_gear"):
+# ── training history (for the Trends ranges up to 5 years) ─────────────────
+def day_rows(acts: list[dict], cfg: dict) -> dict[str, dict]:
+    """Per training day: run km (r), longest run (l), ride minutes (b), swim metres (s), strength sessions (t),
+    training stress (x), easy-run efficiency (e: [sum, n]) and VO2 max (v)."""
+    out: dict[str, dict] = {}
+    for a in acts:
+        row = out.setdefault(a["date"], {})
+        sport, km = a["sport"], a.get("distance_km") or 0
+        if sport == "run":
+            row["r"] = round(row.get("r", 0) + km, 2)
+            row["l"] = max(row.get("l", 0), round(km, 2))
+            if a.get("vo2max"):
+                row["v"] = max(row.get("v", 0), a["vo2max"])
+            if a.get("avg_hr") and (a.get("aerobic_te") or 9) < 3.5 and km >= 3 and a.get("duration_min"):
+                e = row.setdefault("e", [0, 0])
+                e[0], e[1] = round(e[0] + km * 1000 / a["duration_min"] / a["avg_hr"], 4), e[1] + 1
+        elif sport == "bike":
+            row["b"] = round(row.get("b", 0) + (a.get("duration_min") or 0))
+        elif sport == "swim" and _real_swim(a):
+            row["s"] = round(row.get("s", 0) + _swim_m(a))
+        elif sport == "strength":
+            row["t"] = row.get("t", 0) + 1
+        st = L.stress(a, cfg)
+        if st:
+            row["x"] = round(row.get("x", 0) + st, 1)
+    return {d: r for d, r in out.items() if r}
+
+
+def training_history(api, cfg: dict, root: Path, today: dt.date, recent: list[dict], start: dt.date) -> dict[str, dict]:
+    """The recent weeks are rebuilt on every run; older ones are filled in half a year at a time, back to YEARS ago."""
+    p = Path(root) / TRAINING
+    h = _read_json(p)
+    days = {d: r for d, r in (h.get("days") or {}).items() if not start.isoformat() <= d <= today.isoformat()}
+    days.update(day_rows(recent, cfg))
+    covered = min(dt.date.fromisoformat(h["from"]) if h.get("from") else start, start)
+    target = today - dt.timedelta(days=365 * YEARS)
+    for _ in range(CHUNKS_PER_RUN):
+        if covered <= target:
+            break
+        lo, hi = max(target, covered - dt.timedelta(weeks=CHUNK_WEEKS)), covered - dt.timedelta(days=1)
+        try:
+            raw = api.get_activities_by_date(lo.isoformat(), hi.isoformat()) or []
+        except Exception as e:  # noqa: BLE001 — try again next run
+            log.warning("Couldn't read older activities: %s", e)
+            break
+        acts = [G.normalize_activity(a) for a in raw]
+        acts = S.merge(acts, S.fetch(lo, hi))[0]
+        days.update(day_rows(acts, cfg))
+        covered = lo
+    out = {"from": covered.isoformat(), "days": dict(sorted(days.items()))}
+    if out != h:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(out, separators=(",", ":")) + "\n", encoding="utf-8")
+    return out["days"]
+
+
+def fitness_series(days: dict[str, dict], today: dt.date) -> list[tuple[str, float, float]]:
+    """Fitness (42-day) and fatigue (7-day) from each day's stress, over the whole history."""
+    import math
+    if not days:
         return []
-    out = []
-    for g in G._safe(api.get_gear, str(profile), default=[]) or []:
-        if not isinstance(g, dict) or g.get("gearStatusName") == "retired":
-            continue
-        stats = G._safe(api.get_gear_stats, g.get("uuid"), default={}) or {}
-        out.append({
-            "name": g.get("displayName") or g.get("customMakeModel") or g.get("gearMakeName") or "Gear",
-            "type": g.get("gearTypeName") or "",
-            "km": round((stats.get("totalDistance") or 0) / 1000),
-            "uses": stats.get("totalActivities") or 0,
-            "max_km": round(g["maximumMeters"] / 1000) if g.get("maximumMeters") else None,
-        })
-    return sorted(out, key=lambda x: -x["km"])
+    kc, ka = 1 - math.exp(-1 / L.CTL_DAYS), 1 - math.exp(-1 / L.ATL_DAYS)
+    day, ctl, atl, out = dt.date.fromisoformat(min(days)), 0.0, 0.0, []
+    while day <= today:
+        v = (days.get(day.isoformat()) or {}).get("x", 0.0)
+        ctl, atl = ctl + (v - ctl) * kc, atl + (v - atl) * ka
+        out.append((day.isoformat(), round(ctl, 1), round(atl, 1)))
+        day += dt.timedelta(days=1)
+    return out[L.CTL_DAYS:] if len(out) > 2 * L.CTL_DAYS else out      # the first weeks only warm the averages up
 
 
 # ── Garmin's own records and the coach's latest reviews ─────────────────────
@@ -158,24 +211,6 @@ def _real_swim(a: dict) -> bool:
     usually another activity recorded as a swim, like a paddleboard session."""
     m = _swim_m(a)
     return m > 0 and (a.get("duration_min") or 0) * 60 / (m / 100) >= 75
-
-
-def weekly(acts: list[dict], today: dt.date, weeks: int = SHOW_WEEKS) -> list[dict]:
-    mon = today - dt.timedelta(days=today.weekday())
-    out = []
-    for i in range(weeks - 1, -1, -1):
-        start = mon - dt.timedelta(weeks=i)
-        w = _between(acts, start, start + dt.timedelta(days=7))
-        runs = [a["distance_km"] or 0 for a in w if a["sport"] == "run"]
-        out.append({
-            "week": start.isoformat(),
-            "run_km": round(sum(runs), 1),
-            "long_km": round(max(runs, default=0), 1),
-            "bike_h": round(sum(a["duration_min"] or 0 for a in w if a["sport"] == "bike") / 60, 1),
-            "swim_m": round(sum(_swim_m(a) for a in w if a["sport"] == "swim")),
-            "strength": sum(1 for a in w if a["sport"] == "strength"),
-        })
-    return out
 
 
 EASY_LABELS = {"RECOVERY", "AEROBIC_BASE"}
@@ -398,24 +433,18 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
     acts = S.merge(acts, S.fetch(start, today))[0]
     health = health_history(api, root, today)
     if WI.configured():
-        B.add(root, WI.fetch(today - dt.timedelta(days=365)))
+        rows = B.read(root)
+        old = rows and rows[0]["date"] <= (today - dt.timedelta(days=330)).isoformat()
+        B.add(root, WI.fetch(today - dt.timedelta(days=60 if old else 365 * YEARS)))   # all of it once, then recent
+        if (cfg.get("withings") or {}).get("to_garmin"):
+            B.to_garmin(api, root, today)
     weighins = [r for r in B.read(root) if r["date"] <= today.isoformat()]
     weight = next((r["weight_kg"] for r in reversed(weighins) if r.get("weight_kg")), None)
     preds = [(d, r["pred"]) for d, r in sorted(health.items()) if r.get("pred")]
     pred = preds[-1][1] if preds else None
 
-    daily = L._daily(acts, cfg)
-    fitness = []
-    ctl = atl = 0.0
-    import math
-    kc, ka = 1 - math.exp(-1 / L.CTL_DAYS), 1 - math.exp(-1 / L.ATL_DAYS)
-    day = start
-    while day <= today:
-        v = daily.get(day.isoformat(), 0.0)
-        ctl, atl = ctl + (v - ctl) * kc, atl + (v - atl) * ka
-        if day >= today - dt.timedelta(weeks=SHOW_WEEKS):     # the weeks before only warm the averages up
-            fitness.append((day.isoformat(), round(ctl, 1), round(atl, 1)))
-        day += dt.timedelta(days=1)
+    days = training_history(api, cfg, root, today, acts, start)
+    fitness = fitness_series(days, today)
 
     effs = efficiency(acts)
     vo2 = sorted({a["date"]: a["vo2max"] for a in acts if a["sport"] == "run" and a.get("vo2max")}.items())
@@ -438,7 +467,7 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
         "form": L.fitness(acts, today, cfg),
         "legs": L.leg_fatigue(acts, today, cfg),
         "fitness": fitness,
-        "weekly": weekly(acts, today),
+        "days": days,
         "goals": goals_now,
         "efficiency": effs,
         "vo2max": vo2,
@@ -446,5 +475,4 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
         "records": (recs := records(api)),
         "bests": bests(acts, skip_avg=bool(recs)),
         "coach": coach_view(root),
-        "gear": gear(api),
     }

@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 FILE = "data/coach_log/body.json"
 FIELDS = ("weight_kg", "fat_kg", "fat_pct", "muscle_kg", "lean_kg", "water_kg", "bone_kg", "visceral", "bmr_kcal")
@@ -43,6 +46,58 @@ def add(root: Path, entries: list[dict]) -> int:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps([rows[k] for k in sorted(rows)], indent=1) + "\n", encoding="utf-8")
     return changed
+
+
+def _dates(obj) -> set[str]:
+    """Every date Garmin reports a weigh-in on (the answer nests them in daily summaries)."""
+    out = set()
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in ("summaryDate", "calendarDate") and isinstance(v, str):
+                out.add(v[:10])
+            else:
+                out |= _dates(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            out |= _dates(v)
+    return out
+
+
+def to_garmin(api, root: Path, today: dt.date, max_per_run: int = 60) -> int:
+    """Copies scale weigh-ins (weight and body composition) to Garmin Connect, so Garmin has your real weight
+    (calories, W/kg, its own charts). Days that already have a weigh-in in Garmin are left alone, so nothing is
+    added twice. Returns how many were added."""
+    rows = [r for r in read(root) if r.get("weight_kg") and r["date"] <= today.isoformat()]
+    if not rows or not hasattr(api, "add_body_composition"):
+        return 0
+    have: set[str] = set()
+    start = dt.date.fromisoformat(rows[0]["date"])
+    while start <= today:                                     # ask in half-year windows
+        end = min(start + dt.timedelta(days=180), today)
+        try:
+            have |= _dates(api.get_weigh_ins(start.isoformat(), end.isoformat()))
+        except Exception as e:  # noqa: BLE001 — without knowing what's there, add nothing (no duplicates)
+            log.warning("Couldn't read Garmin's weigh-ins: %s", e)
+            return 0
+        start = end + dt.timedelta(days=1)
+    added = 0
+    for r in rows:
+        if r["date"] in have or added >= max_per_run:
+            continue
+        w = r["weight_kg"]
+        try:
+            api.add_body_composition(
+                f"{r['date']}T07:00:00", weight=w, percent_fat=r.get("fat_pct"),
+                percent_hydration=round(100 * r["water_kg"] / w, 1) if r.get("water_kg") else None,
+                bone_mass=r.get("bone_kg"), muscle_mass=r.get("muscle_kg"), basal_met=r.get("bmr_kcal"),
+                visceral_fat_rating=r.get("visceral"))
+            added += 1
+        except Exception as e:  # noqa: BLE001
+            log.warning("Couldn't add the %s weigh-in to Garmin: %s", r["date"], e)
+            break
+    if added:
+        log.info("Copied %d weigh-ins to Garmin", added)
+    return added
 
 
 def summary(root: Path, d: dt.date, weeks: int = 4) -> dict | None:

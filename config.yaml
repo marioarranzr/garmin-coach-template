@@ -136,6 +136,11 @@ strength:
     dumbbell: 10
   max_bar_kg: 48
 
+# Withings scale (python -m coach withings): to_garmin copies each weigh-in (weight and body composition) to
+# Garmin Connect, so Garmin has your real weight. Days that already have a weigh-in in Garmin are left alone.
+withings:
+  to_garmin: false
+
 # AI coach: each day an AI makes the final call (keep, shorten, make easier
 # or rest) within the plan's safety limits, using all your data and notes.
 # Needs an OPENAI_API_KEY or ANTHROPIC_API_KEY secret (see README); without

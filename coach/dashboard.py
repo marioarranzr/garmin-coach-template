@@ -1475,8 +1475,8 @@ def _insight_tabs(data: dict, private: bool) -> tuple[str, str, str]:
     if private:
         pages.append(("body", IH.body_tab(ins)))
         after += tab("body", "&#x2764;&#xFE0F;", "Body")
-    pages += [("trends", IH.trends_tab(ins)), ("gear", IH.gear_tab(ins))]
-    after += tab("trends", "&#x1F4C8;", "Trends") + tab("gear", "&#x1F45F;", "Gear")
+    pages.append(("trends", IH.trends_tab(ins, private)))
+    after += tab("trends", "&#x1F4C8;", "Trends")
     sections = "".join(f'<section id="{k}" class="section{" active" if k == "today" else ""}">{v}</section>\n'
                        for k, v in pages)
     return tab("today", "&#x2600;&#xFE0F;", "Today", True), after, sections + f"<style>{IH.CSS}</style>{IH.JS}"

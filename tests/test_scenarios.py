@@ -2949,11 +2949,48 @@ def test_dashboard_insight_tabs_and_password_lock():
     assert "Running, last 7 days" in ch and "Fitness (42-day load)" in ch
     assert all("before" in s_ for g_ in data["insights"]["goals"] for s_ in g_["signals"])
     assert "This week" in private and "HRV (7-day average)" not in public
+    assert 'data-tab="gear"' not in private and 'id="trend-data"' in private and '"weight"' not in public.split('id="trend-data"')[1][:3000]
     assert I.records(api) == [{"label": "Best 5 km (Garmin record)", "value": "19:40", "date": "2026-05-01", "type": 3}]
     locked = K.lock(private, "correct horse")
     assert "HRV last night" not in locked
     raw = base64.b64decode(re.search(r'var D="([^"]+)"', locked).group(1))
     assert AESGCM(K._key("correct horse", raw[:16])).decrypt(raw[16:28], raw[28:], None).decode() == private
+
+
+def test_training_history_fills_back_in_chunks_and_weighins_go_to_garmin_once():
+    import tempfile
+    from coach import insights as I, body as B, garmin_api as G
+    d = dt.date(2026, 10, 16)
+    with fresh(), tempfile.TemporaryDirectory() as tmp:
+        api = FakeGarmin(d)
+        old = d - dt.timedelta(days=900)
+        api.acts.append(act(old.isoformat(), "running", 21.1, 100))           # a half marathon long ago
+        start = d - dt.timedelta(weeks=I.ACT_WEEKS)
+        recent = G.fetch_activities(api, start, d)
+        days = I.training_history(api, CFG, Path(tmp), d, recent, start)
+        assert old.isoformat() not in days                                    # one year back per run (2 chunks)
+        for _ in range(8):
+            days = I.training_history(api, CFG, Path(tmp), d, recent, start)
+        assert days[old.isoformat()]["r"] == 21.1 and days[old.isoformat()]["l"] == 21.1
+        h = json.loads((Path(tmp) / I.TRAINING).read_text())
+        assert h["from"] <= (d - dt.timedelta(days=365 * I.YEARS)).isoformat()
+        fit = I.fitness_series(days, d)
+        assert fit[-1][0] == d.isoformat() and fit[-1][1] > 0
+        # weigh-ins: copied once; a day Garmin already has is left alone; nothing if Garmin can't be read
+        B.add(Path(tmp), [{"date": "2026-10-10", "weight_kg": 75.2, "fat_pct": 9.6, "water_kg": 46.6, "muscle_kg": 66.4},
+                          {"date": "2026-10-12", "weight_kg": 74.9}])
+        added = []
+        api.add_body_composition = lambda ts, **k: added.append((ts, k))
+        api.get_weigh_ins = lambda s_, e_: {"dailyWeightSummaries": [{"summaryDate": "2026-10-12"}] +
+                                            [{"summaryDate": t[:10]} for t, _ in added]}
+        assert B.to_garmin(api, Path(tmp), d) == 1 and added[0][0] == "2026-10-10T07:00:00"
+        assert added[0][1]["percent_hydration"] == 62.0 and added[0][1]["muscle_mass"] == 66.4
+        assert B.to_garmin(api, Path(tmp), d) == 0
+        def broken(s_, e_):
+            raise RuntimeError("down")
+        api.get_weigh_ins = broken
+        added.clear()
+        assert B.to_garmin(api, Path(tmp), d) == 0 and not added
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

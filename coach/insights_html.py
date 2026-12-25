@@ -27,6 +27,12 @@ CSS = """
 .st{white-space:nowrap;font-weight:600;font-size:.74rem}
 .st-ok-t{color:var(--ok)}.st-building-t{color:var(--warn)}.st-gap-t{color:#ff7b6b}.st-unknown-t{color:var(--muted)}
 .tip-hit{fill:transparent}
+.trend-h{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border);margin:24px 0 12px}
+.trend-h .sh{border:0;margin:0;padding-bottom:6px}
+.rng{display:flex;gap:2px;padding-bottom:6px}
+.rng button{background:none;border:1px solid transparent;color:var(--muted);font:inherit;font-size:.75rem;font-weight:600;padding:3px 9px;border-radius:6px;cursor:pointer}
+.rng button:hover{color:var(--fg)}
+.rng button.on{color:var(--fg);background:var(--s2);border-color:var(--border)}
 .chg{display:inline-block;font-size:.72rem;font-weight:600;padding:1px 7px;border-radius:99px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .chg-good{color:#1cc47a;background:color-mix(in srgb,#1cc47a 14%,transparent)}
 .chg-bad{color:#ff7b6b;background:color-mix(in srgb,#ff7b6b 14%,transparent)}
@@ -118,30 +124,6 @@ def line_chart(title: str, note: str, series: list[tuple[str, str, list[tuple[st
         legend = '<div class="lg">' + "".join(f'<span><i style="background:{c}"></i>{_e(n)}</span>' for n, c, _ in series) + "</div>"
     rows = [(_day(d), *(fmt(values[n][d]) if d in values[n] else "–" for n, _, _ in series)) for d in days]
     return _card(title, note, legend + "".join(svg) + _table(rows))
-
-
-def bar_chart(title: str, note: str, points: list[tuple[str, float]], colour: str) -> str:
-    if not any(v for _, v in points):
-        return _card(title, note, '<p class="empty-note">Nothing recorded in this period.</p>')
-    top = max(v for _, v in points)
-    step = (W - LEFT) / len(points)
-    svg = [f'<svg viewBox="0 0 {W} {H}" role="img" aria-label="{_e(title)}">']
-    for v in (0, top / 2, top):
-        yy = TOP + (1 - v / top) * (H - TOP - BOTTOM)
-        svg.append(f'<line x1="{LEFT}" x2="{W}" y1="{yy:.1f}" y2="{yy:.1f}" stroke="#18293c"/>'
-                   f'<text x="{LEFT - 5}" y="{yy + 4:.1f}" text-anchor="end">{_e(_fmt(v))}</text>')
-    base = H - BOTTOM
-    for i, (d, v) in enumerate(points):
-        h = v / top * (H - TOP - BOTTOM)
-        x0, bw = LEFT + i * step + 1, max(step - 2, 2)
-        r = min(4, bw / 2, h)
-        if h > 0:
-            svg.append(f'<path d="M{x0:.1f} {base} v{-(h - r):.1f} q0 {-r:.1f} {r:.1f} {-r:.1f} h{bw - 2 * r:.1f} '
-                       f'q{r:.1f} 0 {r:.1f} {r:.1f} v{h - r:.1f} z" fill="{colour}"/>')
-        svg.append(f'<rect class="tip-hit" x="{LEFT + i * step:.1f}" y="0" width="{step:.1f}" height="{H}" '
-                   f'data-tip="Week of {_day(d)}: {_e(_fmt(v))}"/>')
-    svg.append(f'<text x="{LEFT}" y="{H - 3}">{_day(points[0][0])}</text><text x="{W}" y="{H - 3}" text-anchor="end">this week</text></svg>')
-    return _card(title, note, "".join(svg) + _table([(_day(d), _fmt(v)) for d, v in points]))
 
 
 def chip(now, before, better, kind: str = "num", unit: str = "") -> str:
@@ -337,40 +319,131 @@ def body_tab(ins: dict) -> str:
     return f'<h2 class="sh">Body and recovery</h2><div class="ig">{"".join(cards)}</div>{note}'
 
 
-def trends_tab(ins: dict) -> str:
-    wk = ins["weekly"]
-    fit = ins["fitness"]
-    cards = [
-        line_chart("Fitness and fatigue", "Training stress: 42-day (fitness) and 7-day (fatigue) averages",
-                   [("fitness", BLUE, [(d, c) for d, c, _ in fit]), ("fatigue", ORANGE, [(d, a) for d, _, a in fit])]),
-        line_chart("Aerobic efficiency", "Metres per heartbeat on easy runs: up is good",
-                   [("m/beat", BLUE, ins["efficiency"])]),
-        bar_chart("Running (km per week)", "", [(w["week"], w["run_km"]) for w in wk], BLUE),
-        bar_chart("Longest run (km)", "", [(w["week"], w["long_km"]) for w in wk], BLUE),
-        bar_chart("Cycling (hours per week)", "", [(w["week"], w["bike_h"]) for w in wk], BLUE),
-        bar_chart("Swimming (metres per week)", "", [(w["week"], w["swim_m"]) for w in wk], BLUE),
-        bar_chart("Strength sessions per week", "", [(w["week"], w["strength"]) for w in wk], BLUE),
-        line_chart("VO2 max (running)", "Garmin's estimate", [("VO2 max", BLUE, ins["vo2max"])]),
-        line_chart("Predicted half marathon", "Garmin's estimate over time: down is faster",
-                   [("time", BLUE, ins["predicted_hm"])], fmt=clock),
-    ]
+TREND_JS = r"""<script>
+(function(){
+  var D=JSON.parse(document.getElementById("trend-data").textContent);
+  var BLUE="#3987e5", ORANGE="#d95926", W=420, H=150, L=40, T=8, B=18;
+  var DAYS={"1M":31,"3M":92,"6M":183,"1Y":366,"5Y":1830}, M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var range="6M"; try{var r=localStorage.getItem("trend_range"); if(DAYS[r])range=r;}catch(e){}
+  function add(s,n){var d=new Date(s+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10);}
+  function monday(s){var d=new Date(s+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7); return d.toISOString().slice(0,10);}
+  function unit(){return range==="1M"?"day":range==="5Y"?"month":"week";}
+  function bucket(s,u){return u==="day"?s:u==="week"?monday(s):s.slice(0,7)+"-01";}
+  function label(s,u){var p=s.split("-"); return u==="month"?M[+p[1]-1]+" "+p[0].slice(2):(+p[2])+" "+M[+p[1]-1]+(range==="1Y"||range==="5Y"?" "+p[0].slice(2):"");}
+  function clock(x){x=Math.round(x); var h=Math.floor(x/3600), m=Math.floor(x%3600/60), s=x%60, z=function(n){return (n<10?"0":"")+n;}; return h?h+":"+z(m)+":"+z(s):m+":"+z(s);}
+  function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
+  function ticks(lo,hi,integer){             // 3-4 round numbers covering lo..hi
+    var span=Math.max(hi-lo,integer?1:1e-6), raw=span/3, mag=Math.pow(10,Math.floor(Math.log10(raw))), st=mag;
+    [1,2,2.5,5,10].some(function(f){st=f*mag; return st>=raw;});
+    if(integer) st=Math.max(1,Math.round(st));
+    var a=Math.floor(lo/st)*st, out=[]; for(var v=a; v<=hi+st*0.001; v+=st) out.push(+v.toFixed(6));
+    if(out[out.length-1]<hi) out.push(+(out[out.length-1]+st).toFixed(6));
+    return out;
+  }
+  function num(v,dec){return dec===undefined?(Math.abs(v)<10?(+v.toFixed(2)).toString():(+v.toFixed(1)).toString()):v.toFixed(dec);}
+  function card(title,note,body){return '<div class="ch"><h3>'+esc(title)+'</h3><div class="note">'+esc(note||"")+'</div>'+body+'</div>';}
+  function table(rows){return '<details><summary>Table</summary><table>'+rows.slice().reverse().map(function(r){return "<tr>"+r.map(function(c){return "<td>"+esc(c)+"</td>";}).join("")+"</tr>";}).join("")+'</table></details>';}
+  function axis(tk,y,fmt){return tk.map(function(v){return '<line x1="'+L+'" x2="'+W+'" y1="'+y(v).toFixed(1)+'" y2="'+y(v).toFixed(1)+'" stroke="#18293c"/><text x="'+(L-5)+'" y="'+(y(v)+4).toFixed(1)+'" text-anchor="end">'+esc(fmt(v))+'</text>';}).join("");}
+
+  function bars(c,from,today){
+    var u=unit(), b={}, k=bucket(from,u), keys=[];
+    while(k<=today){keys.push(k); b[k]=0; k=u==="day"?add(k,1):u==="week"?add(k,7):add(k.slice(0,7)+"-01",32).slice(0,7)+"-01";}
+    Object.keys(D.days).forEach(function(d){
+      if(d<from||d>today) return; var v=(D.days[d][c.key]||0)*(c.scale||1), kk=bucket(d,u); if(!(kk in b)) return;
+      b[kk]=c.agg==="max"?Math.max(b[kk],v):b[kk]+v;
+    });
+    var vals=keys.map(function(x){return b[x];}), top=Math.max.apply(null,vals);
+    var title=c.title+" ("+c.unit+(c.agg==="max"?", longest each "+u:" per "+u)+")";
+    if(!top) return card(title,c.note,'<p class="empty-note">Nothing recorded in this period.</p>');
+    var tk=ticks(0,top,c.integer), hi=tk[tk.length-1], y=function(v){return T+(1-v/hi)*(H-T-B);};
+    var step=(W-L)/keys.length, svg=['<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(title)+'">',axis(tk,y,function(v){return num(v,c.integer?0:undefined);})];
+    keys.forEach(function(x,i){
+      var v=vals[i], h=(H-T-B)*v/hi, x0=L+i*step+(step>4?1:0), bw=Math.max(step-(step>4?2:0.5),0.6), r=Math.min(4,bw/2,h);
+      if(h>0) svg.push('<path d="M'+x0.toFixed(1)+' '+(H-B)+' v'+(-(h-r)).toFixed(1)+' q0 '+(-r).toFixed(1)+' '+r.toFixed(1)+' '+(-r).toFixed(1)+' h'+(bw-2*r).toFixed(1)+' q'+r.toFixed(1)+' 0 '+r.toFixed(1)+' '+r.toFixed(1)+' v'+(h-r).toFixed(1)+' z" fill="'+BLUE+'"/>');
+      svg.push('<rect class="tip-hit" x="'+(L+i*step).toFixed(1)+'" y="0" width="'+step.toFixed(2)+'" height="'+H+'" data-tip="'+esc((u==="week"?"Week of ":"")+label(x,u)+": "+num(v,c.integer?0:c.dec)+" "+c.unit)+'"/>');
+    });
+    svg.push('<text x="'+L+'" y="'+(H-3)+'">'+esc(label(keys[0],u))+'</text><text x="'+W+'" y="'+(H-3)+'" text-anchor="end">'+esc(label(keys[keys.length-1],u))+'</text></svg>');
+    return card(title,c.note,svg.join("")+table(keys.map(function(x,i){return [label(x,u),num(vals[i],c.integer?0:c.dec)];})));
+  }
+
+  function lines(c,from,today){
+    var series=c.series.map(function(s){
+      var pts=s.pts.filter(function(p){return p[0]>=from&&p[0]<=today&&p[1]!==null&&p[1]!==undefined;});
+      if(c.thin&&pts.length>140){var wk={}; pts.forEach(function(p){wk[monday(p[0])]=p;}); pts=Object.keys(wk).sort().map(function(k){return wk[k];});}
+      return {name:s.name,colour:s.colour,pts:pts};
+    });
+    var all=[].concat.apply([],series.map(function(s){return s.pts;}));
+    if(all.length<2) return card(c.title,c.note,'<p class="empty-note">Not enough data in this period.</p>');
+    var vs=all.map(function(p){return p[1];}), lo=Math.min.apply(null,vs), hi=Math.max.apply(null,vs);
+    if(hi-lo<1e-9){var pad=Math.max(Math.abs(hi)*0.02,1); lo-=pad; hi+=pad;}
+    var tk=ticks(lo,hi,false); lo=tk[0]; hi=tk[tk.length-1];
+    var t0=Date.parse(from), span=Math.max(Date.parse(today)-t0,864e5);
+    var x=function(d){return L+(Date.parse(d)-t0)/span*(W-L-6);}, y=function(v){return T+(hi-v)/(hi-lo||1)*(H-T-B);};
+    var fmt=c.time?clock:function(v){return num(v);}, svg=['<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(c.title)+'">',axis(tk,y,fmt)];
+    series.forEach(function(s){
+      if(!s.pts.length) return;
+      svg.push('<path d="'+s.pts.map(function(p,i){return (i?"L":"M")+x(p[0]).toFixed(1)+" "+y(p[1]).toFixed(1);}).join(" ")+'" fill="none" stroke="'+s.colour+'" stroke-width="2" stroke-linejoin="round"/>');
+      var l=s.pts[s.pts.length-1]; svg.push('<circle cx="'+x(l[0]).toFixed(1)+'" cy="'+y(l[1]).toFixed(1)+'" r="4" fill="'+s.colour+'" stroke="#0d1820" stroke-width="2"/>');
+    });
+    var dates=Object.keys(all.reduce(function(o,p){o[p[0]]=1;return o;},{})).sort(), val={};
+    series.forEach(function(s){val[s.name]={}; s.pts.forEach(function(p){val[s.name][p[0]]=p[1];});});
+    var xs=dates.map(x);
+    dates.forEach(function(d,i){
+      var a=i?(xs[i-1]+xs[i])/2:L, b2=i<dates.length-1?(xs[i]+xs[i+1])/2:W;
+      var tip=label(d,"day")+" · "+series.filter(function(s){return d in val[s.name];}).map(function(s){return s.name+" "+fmt(val[s.name][d]);}).join(" · ");
+      svg.push('<rect class="tip-hit" x="'+a.toFixed(1)+'" y="0" width="'+Math.max(b2-a,0.5).toFixed(2)+'" height="'+H+'" data-tip="'+esc(tip)+'"/>');
+    });
+    svg.push('<text x="'+L+'" y="'+(H-3)+'">'+esc(label(from,"day"))+'</text><text x="'+W+'" y="'+(H-3)+'" text-anchor="end">'+esc(label(today,"day"))+'</text></svg>');
+    var legend=series.length>1?'<div class="lg">'+series.map(function(s){return '<span><i style="background:'+s.colour+'"></i>'+esc(s.name)+'</span>';}).join("")+'</div>':"";
+    return card(c.title,c.note,legend+svg.join("")+table(dates.map(function(d){return [label(d,"day")].concat(series.map(function(s){return d in val[s.name]?fmt(val[s.name][d]):"–";}));})));
+  }
+
+  function eff(){var u=range==="5Y"?"month":"week", g={};
+    Object.keys(D.days).forEach(function(d){var e=D.days[d].e; if(!e) return; var k=bucket(d,u); g[k]=g[k]||[0,0]; g[k][0]+=e[0]; g[k][1]+=e[1];});
+    return Object.keys(g).sort().map(function(k){return [k,+(g[k][0]/g[k][1]).toFixed(3)];});}
+  function vo2(){return Object.keys(D.days).sort().filter(function(d){return D.days[d].v;}).map(function(d){return [d,D.days[d].v];});}
+
+  function draw(){
+    var today=D.today, from=add(today,-DAYS[range]+1), out=[];
+    out.push(lines({title:"Fitness and fatigue",note:"Training stress: 42-day (fitness) and 7-day (fatigue) averages",thin:true,series:[
+      {name:"fitness",colour:BLUE,pts:D.fitness.map(function(p){return [p[0],p[1]];})},{name:"fatigue",colour:ORANGE,pts:D.fitness.map(function(p){return [p[0],p[2]];})}]},from,today));
+    out.push(bars({title:"Running",key:"r",unit:"km",dec:1},from,today));
+    out.push(bars({title:"Longest run",key:"l",unit:"km",agg:"max",dec:1},from,today));
+    out.push(bars({title:"Cycling",key:"b",unit:"h",scale:1/60,dec:1},from,today));
+    out.push(bars({title:"Swimming",key:"s",unit:"m",dec:0},from,today));
+    out.push(bars({title:"Strength sessions",key:"t",unit:"sessions",integer:true},from,today));
+    out.push(lines({title:"Aerobic efficiency",note:"Metres per heartbeat on easy runs, averaged per "+(range==="5Y"?"month":"week")+": up is good",series:[{name:"m/beat",colour:BLUE,pts:eff()}]},from,today));
+    out.push(lines({title:"VO2 max (running)",note:"Garmin's estimate",series:[{name:"VO2 max",colour:BLUE,pts:vo2()}]},from,today));
+    out.push(lines({title:"Predicted half marathon",note:"Garmin's estimate: down is faster",time:true,thin:true,series:[{name:"time",colour:BLUE,pts:D.pred}]},from,today));
+    if(D.weight) out.push(lines({title:"Weight (kg)",note:"Each weigh-in and the 7-day average",series:[{name:"weigh-in",colour:BLUE,pts:D.weight},{name:"7-day average",colour:ORANGE,pts:D.weight_avg}]},from,today));
+    document.getElementById("trend-charts").innerHTML=out.join("");
+    document.querySelectorAll(".rng button").forEach(function(b){b.classList.toggle("on",b.dataset.r===range); b.setAttribute("aria-pressed",b.dataset.r===range);});
+  }
+  document.querySelectorAll(".rng button").forEach(function(b){b.addEventListener("click",function(){range=b.dataset.r; try{localStorage.setItem("trend_range",range);}catch(e){} draw();});});
+  draw();
+})();
+</script>"""
+
+
+def trends_tab(ins: dict, private: bool = True) -> str:
+    import json
+    cutoff = (dt.date.fromisoformat(ins["today"]) - dt.timedelta(days=366 * 5)).isoformat()
+    data = {
+        "today": ins["today"],
+        "days": {d: r for d, r in (ins.get("days") or {}).items() if d >= cutoff},
+        "fitness": [list(p) for p in ins["fitness"] if p[0] >= cutoff],
+        "pred": [[d, v] for d, v in ins["predicted_hm"]],
+    }
+    if private:
+        weight = [(r["date"], r["weight_kg"]) for r in ins["body"] if r.get("weight_kg")]
+        data["weight"], data["weight_avg"] = [list(p) for p in weight], [list(p) for p in _rolling(weight)]
+    blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
+    buttons = "".join(f'<button type="button" data-r="{r}">{r}</button>' for r in ("1M", "3M", "6M", "1Y", "5Y"))
     rows = "".join(f'<tr><td>{_e(x["label"])}</td><td><strong>{_e(x["value"])}</strong></td>'
                    f'<td class="muted">{_day(x["date"]) if len(x.get("date") or "") == 10 else ""}</td></tr>'
                    for x in ins.get("records", []) + ins["bests"])
-    return (f'<h2 class="sh">Trends</h2><div class="ig">{"".join(cards)}</div>'
-            f'<h2 class="sh">Bests <span class="sh-note">Garmin records: all time; the rest: last 9 months</span></h2><div class="ch"><table class="sg">{rows}</table></div>')
-
-
-def gear_tab(ins: dict) -> str:
-    if not ins["gear"]:
-        return '<p class="empty-note">No gear found in Garmin Connect. Add your shoes there (More → Gear).</p>'
-    rows = ""
-    for g in ins["gear"]:
-        limit = f" of {g['max_km']} km" if g["max_km"] else ""
-        if g["max_km"] and g["km"] >= g["max_km"]:
-            limit += ' <span style="color:var(--warn)">· past the limit you set</span>'
-        elif g["max_km"] and g["km"] >= 0.85 * g["max_km"]:
-            limit += ' <span style="color:var(--warn)">· near the limit you set</span>'
-        rows += (f'<tr><td><strong>{_e(g["name"])}</strong><div class="muted">{_e(g["type"])}</div></td>'
-                 f'<td>{g["km"]} km{limit}</td><td class="muted">{g["uses"]} activities</td></tr>')
-    return f'<h2 class="sh">Gear</h2><div class="ch"><table class="sg">{rows}</table></div>'
+    return (f'<div class="trend-h"><h2 class="sh">Trends</h2><div class="rng" role="group" aria-label="Period">{buttons}</div></div>'
+            f'<div class="ig" id="trend-charts"></div>'
+            f'<script type="application/json" id="trend-data">{blob}</script>{TREND_JS}'
+            f'<h2 class="sh">Bests <span class="sh-note">Garmin records: all time; the rest: last 9 months</span></h2>'
+            f'<div class="ch"><table class="sg">{rows}</table></div>')

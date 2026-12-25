@@ -340,13 +340,14 @@ TREND_JS = r"""<script>
 (function(){
   var D=JSON.parse(document.getElementById("trend-data").textContent);
   var BLUE="#3987e5", ORANGE="#d95926", W=420, H=150, L=40, T=8, B=18;
-  var DAYS={"1M":31,"3M":92,"6M":183,"1Y":366,"5Y":1830}, M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  var first=Object.keys(D.days).sort()[0]||D.today;
+  var DAYS={"1M":31,"3M":92,"6M":183,"1Y":366,"5Y":1830,"All":Math.max(1830,Math.round((Date.parse(D.today)-Date.parse(first))/864e5)+1)}, M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
   var range="6M"; try{var r=localStorage.getItem("trend_range"); if(DAYS[r])range=r;}catch(e){}
   function add(s,n){var d=new Date(s+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10);}
   function monday(s){var d=new Date(s+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7); return d.toISOString().slice(0,10);}
-  function unit(){return range==="1M"?"day":range==="5Y"?"month":"week";}
+  function unit(){return range==="1M"?"day":range==="5Y"||range==="All"?"month":"week";}
   function bucket(s,u){return u==="day"?s:u==="week"?monday(s):s.slice(0,7)+"-01";}
-  function label(s,u){var p=s.split("-"); return u==="month"?M[+p[1]-1]+" "+p[0].slice(2):(+p[2])+" "+M[+p[1]-1]+(range==="1Y"||range==="5Y"?" "+p[0].slice(2):"");}
+  function label(s,u){var p=s.split("-"); return u==="month"?M[+p[1]-1]+" "+p[0].slice(2):(+p[2])+" "+M[+p[1]-1]+(range==="1Y"||range==="5Y"||range==="All"?" "+p[0].slice(2):"");}
   function clock(x){x=Math.round(x); var h=Math.floor(x/3600), m=Math.floor(x%3600/60), s=x%60, z=function(n){return (n<10?"0":"")+n;}; return h?h+":"+z(m)+":"+z(s):m+":"+z(s);}
   function esc(t){return String(t).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c];});}
   function ticks(lo,hi,integer){             // 3-4 round numbers covering lo..hi
@@ -415,7 +416,7 @@ TREND_JS = r"""<script>
     return card(c.title,c.note,legend+svg.join("")+table(dates.map(function(d){return [label(d,"day")].concat(series.map(function(s){return d in val[s.name]?fmt(val[s.name][d]):"–";}));})));
   }
 
-  function eff(){var u=range==="5Y"?"month":"week", g={};
+  function eff(){var u=unit()==="month"?"month":"week", g={};
     Object.keys(D.days).forEach(function(d){var e=D.days[d].e; if(!e) return; var k=bucket(d,u); g[k]=g[k]||[0,0]; g[k][0]+=e[0]; g[k][1]+=e[1];});
     return Object.keys(g).sort().map(function(k){return [k,+(g[k][0]/g[k][1]).toFixed(3)];});}
   function vo2(){return Object.keys(D.days).sort().filter(function(d){return D.days[d].v;}).map(function(d){return [d,D.days[d].v];});}
@@ -429,7 +430,7 @@ TREND_JS = r"""<script>
     out.push(bars({title:"Cycling",key:"b",unit:"h",scale:1/60,dec:1},from,today));
     out.push(bars({title:"Swimming",key:"s",unit:"m",dec:0},from,today));
     out.push(bars({title:"Strength sessions",key:"t",unit:"sessions",integer:true},from,today));
-    out.push(lines({title:"Aerobic efficiency",note:"Metres per heartbeat on easy runs, averaged per "+(range==="5Y"?"month":"week")+": up is good",series:[{name:"m/beat",colour:BLUE,pts:eff()}]},from,today));
+    out.push(lines({title:"Aerobic efficiency",note:"Metres per heartbeat on easy runs, averaged per "+(unit()==="month"?"month":"week")+": up is good",series:[{name:"m/beat",colour:BLUE,pts:eff()}]},from,today));
     out.push(lines({title:"VO2 max (running)",note:"Garmin's estimate",series:[{name:"VO2 max",colour:BLUE,pts:vo2()}]},from,today));
     out.push(lines({title:"Predicted half marathon",note:"Garmin's estimate: down is faster",time:true,thin:true,series:[{name:"time",colour:BLUE,pts:D.pred}]},from,today));
     document.getElementById("trend-charts").innerHTML=out.join("");
@@ -443,7 +444,7 @@ TREND_JS = r"""<script>
 
 def trends_tab(ins: dict, private: bool = True) -> str:
     import json
-    cutoff = (dt.date.fromisoformat(ins["today"]) - dt.timedelta(days=366 * 5)).isoformat()
+    cutoff = ""
     data = {
         "today": ins["today"],
         "days": {d: r for d, r in (ins.get("days") or {}).items() if d >= cutoff},
@@ -451,7 +452,7 @@ def trends_tab(ins: dict, private: bool = True) -> str:
         "pred": [[d, v] for d, v in ins["predicted_hm"]],
     }
     blob = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
-    buttons = "".join(f'<button type="button" data-r="{r}">{r}</button>' for r in ("1M", "3M", "6M", "1Y", "5Y"))
+    buttons = "".join(f'<button type="button" data-r="{r}">{r}</button>' for r in ("1M", "3M", "6M", "1Y", "5Y", "All"))
     rows = "".join(f'<tr><td>{_e(x["label"])}</td><td><strong>{_e(x["value"])}</strong></td>'
                    f'<td class="muted">{_day(x["date"]) if len(x.get("date") or "") == 10 else ""}</td></tr>'
                    for x in ins.get("records", []) + ins["bests"])

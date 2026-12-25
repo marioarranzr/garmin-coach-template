@@ -2973,7 +2973,23 @@ def test_training_history_fills_back_in_chunks_and_weighins_go_to_garmin_once():
             days = I.training_history(api, CFG, Path(tmp), d, recent, start)
         assert days[old.isoformat()]["r"] == 21.1 and days[old.isoformat()]["l"] == 21.1
         h = json.loads((Path(tmp) / I.TRAINING).read_text())
-        assert h["from"] <= (d - dt.timedelta(days=365 * I.YEARS)).isoformat()
+        assert h["from"] <= (d - dt.timedelta(days=365 * 5)).isoformat()
+        # Garmin's older race predictions, a year per call; a failing call stops without moving back
+        calls = []
+        def preds(s_, e_, t_):
+            calls.append(s_)
+            return [{"calendarDate": e_, "timeHalfMarathon": 6000.4, "time5K": 1300}]
+        api.get_race_predictions = preds
+        got = I.prediction_backfill(api, Path(tmp), d, {})
+        assert len(calls) == I.CHUNKS_PER_RUN and got[(d - dt.timedelta(days=1)).isoformat()] == {"hm": 6000, "5k": 1300}
+        def down(s_, e_, t_):
+            raise RuntimeError("down")
+        api.get_race_predictions = down
+        before = json.loads((Path(tmp) / I.TRAINING).read_text())["pred_from"]
+        I.prediction_backfill(api, Path(tmp), d, {})
+        assert json.loads((Path(tmp) / I.TRAINING).read_text())["pred_from"] == before
+        I.training_history(api, CFG, Path(tmp), d, recent, start)                 # rewriting the days keeps the predictions
+        assert json.loads((Path(tmp) / I.TRAINING).read_text())["pred"]
         fit = I.fitness_series(days, d)
         assert fit[-1][0] == d.isoformat() and fit[-1][1] > 0
         # weigh-ins: copied once; a day Garmin already has is left alone; nothing if Garmin can't be read

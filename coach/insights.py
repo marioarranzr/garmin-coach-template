@@ -20,7 +20,7 @@ log = logging.getLogger(__name__)
 HEALTH = "data/coach_log/health.json"
 HISTORY_DAYS, BACKFILL_PER_RUN, ACT_WEEKS = 120, 30, 40
 TRAINING = "data/coach_log/history.json"      # one small row per training day, back to YEARS ago
-YEARS, CHUNK_WEEKS, CHUNKS_PER_RUN = 5, 26, 2
+YEARS, CHUNK_WEEKS, CHUNKS_PER_RUN = 10, 26, 2
 
 
 # ── recovery history ─────────────────────────────────────────────────────────
@@ -74,17 +74,18 @@ def health_history(api, root: Path, today: dt.date, limit: int = BACKFILL_PER_RU
     pred = G.fetch_race_predictions(api)
     if pred:
         rows.setdefault(today.isoformat(), {})["pred"] = pred
-    if sum(1 for r in rows.values() if r.get("pred")) < 30:          # once: Garmin's daily predictions of the last 6 months
-        for day, p_ in prediction_history(api, today - dt.timedelta(days=180), today).items():
-            rows.setdefault(day, {}).setdefault("pred", p_)
     if json.dumps(rows, sort_keys=True) != before:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(rows, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
     return rows
 
 
-def prediction_history(api, start: dt.date, end: dt.date) -> dict[str, dict]:
-    raw = G._safe(getattr(api, "get_race_predictions", lambda *a, **k: None), start.isoformat(), end.isoformat(), "daily")
+def prediction_history(api, start: dt.date, end: dt.date, strict: bool = False) -> dict[str, dict]:
+    """Garmin's daily race predictions between two dates (at most a year apart). strict: errors are raised."""
+    fn = getattr(api, "get_race_predictions", None)
+    if fn is None:
+        return {}
+    raw = fn(start.isoformat(), end.isoformat(), "daily") if strict else G._safe(fn, start.isoformat(), end.isoformat(), "daily")
     out = {}
     for e in raw if isinstance(raw, list) else []:
         day = str(e.get("calendarDate") or e.get("fromCalendarDate") or "")[:10] if isinstance(e, dict) else ""
@@ -144,11 +145,37 @@ def training_history(api, cfg: dict, root: Path, today: dt.date, recent: list[di
         acts = S.merge(acts, S.fetch(lo, hi))[0]
         days.update(day_rows(acts, cfg))
         covered = lo
-    out = {"from": covered.isoformat(), "days": dict(sorted(days.items()))}
+    out = {**h, "from": covered.isoformat(), "days": dict(sorted(days.items()))}
     if out != h:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(out, separators=(",", ":")) + "\n", encoding="utf-8")
     return out["days"]
+
+
+def prediction_backfill(api, root: Path, today: dt.date, health: dict) -> dict[str, dict]:
+    """Garmin's past race predictions, a year per call, back to YEARS ago (kept in the history file)."""
+    p = Path(root) / TRAINING
+    h = _read_json(p)
+    pred = dict(h.get("pred") or {})
+    first = min([d for d, r in health.items() if r.get("pred")] or [today.isoformat()])
+    cur = dt.date.fromisoformat(h.get("pred_from") or first)
+    target = today - dt.timedelta(days=365 * YEARS)
+    for _ in range(CHUNKS_PER_RUN):
+        if cur <= target:
+            break
+        lo = max(target, cur - dt.timedelta(days=364))
+        try:
+            got = prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True)
+        except Exception as e:  # noqa: BLE001 — try again next run
+            log.warning("Couldn't read Garmin's older race predictions: %s", e)
+            break
+        pred.update({d: {k: round(v) for k, v in x.items()} for d, x in got.items()})
+        cur = lo
+    if pred != (h.get("pred") or {}) or h.get("pred_from") != cur.isoformat():
+        h["pred"], h["pred_from"] = dict(sorted(pred.items())), cur.isoformat()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(h, separators=(",", ":")) + "\n", encoding="utf-8")
+    return pred
 
 
 def fitness_series(days: dict[str, dict], today: dt.date) -> list[tuple[str, float, float]]:
@@ -502,7 +529,8 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
             B.to_garmin(api, root, today)
     weighins = [r for r in B.read(root) if r["date"] <= today.isoformat()]
     weight = next((r["weight_kg"] for r in reversed(weighins) if r.get("weight_kg")), None)
-    preds = [(d, r["pred"]) for d, r in sorted(health.items()) if r.get("pred")]
+    older = prediction_backfill(api, root, today, health)
+    preds = sorted({**older, **{d: r["pred"] for d, r in health.items() if r.get("pred")}}.items())
     pred = preds[-1][1] if preds else None
 
     days = training_history(api, cfg, root, today, acts, start)

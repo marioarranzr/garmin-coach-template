@@ -72,10 +72,25 @@ def health_history(api, root: Path, today: dt.date, limit: int = BACKFILL_PER_RU
     pred = G.fetch_race_predictions(api)
     if pred:
         rows.setdefault(today.isoformat(), {})["pred"] = pred
+    if sum(1 for r in rows.values() if r.get("pred")) < 30:          # once: Garmin's daily predictions of the last 6 months
+        for day, p_ in prediction_history(api, today - dt.timedelta(days=180), today).items():
+            rows.setdefault(day, {}).setdefault("pred", p_)
     if json.dumps(rows, sort_keys=True) != before:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(rows, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
     return rows
+
+
+def prediction_history(api, start: dt.date, end: dt.date) -> dict[str, dict]:
+    raw = G._safe(getattr(api, "get_race_predictions", lambda *a, **k: None), start.isoformat(), end.isoformat(), "daily")
+    out = {}
+    for e in raw if isinstance(raw, list) else []:
+        day = str(e.get("calendarDate") or e.get("fromCalendarDate") or "")[:10] if isinstance(e, dict) else ""
+        p = {k: float(e[key]) for k, key in (("5k", "time5K"), ("10k", "time10K"), ("hm", "timeHalfMarathon"),
+                                              ("marathon", "timeMarathon")) if isinstance(e.get(key), (int, float)) and e[key] > 0}
+        if len(day) == 10 and p:
+            out[day] = p
+    return out
 
 
 # ── gear ─────────────────────────────────────────────────────────────────────
@@ -138,6 +153,12 @@ def _swim_m(a: dict) -> float:
     return a.get("swum_m") or (a.get("distance_km") or 0) * 1000
 
 
+def _real_swim(a: dict) -> bool:
+    """Leaves out swims with an impossible pace (faster than 1:05 /100 m over the whole swim): a wrongly recorded activity."""
+    m = _swim_m(a)
+    return m > 0 and (a.get("duration_min") or 0) * 60 / (m / 100) >= 65
+
+
 def weekly(acts: list[dict], today: dt.date, weeks: int = SHOW_WEEKS) -> list[dict]:
     mon = today - dt.timedelta(days=today.weekday())
     out = []
@@ -156,15 +177,21 @@ def weekly(acts: list[dict], today: dt.date, weeks: int = SHOW_WEEKS) -> list[di
     return out
 
 
+EASY_LABELS = {"RECOVERY", "AEROBIC_BASE"}
+NO_LABEL = {None, "", "UNKNOWN", "NO_BENEFIT", "NONE"}
+
+
 def easy_share(acts: list[dict], today: dt.date, days: int = 28) -> int | None:
-    """% of run and ride time in heart-rate zones 1-2."""
+    """% of run and ride time in sessions Garmin labels recovery or aerobic base (its own judgement of each session,
+    so it doesn't depend on how the heart-rate zones are set). Sessions without a label (e.g. from Strava) are left out."""
     easy = total = 0.0
     for a in _between(acts, today - dt.timedelta(days=days), today + dt.timedelta(days=1)):
-        z = a.get("zones")
-        if a["sport"] in ("run", "bike") and z:
-            easy += z[0] + z[1]
-            total += sum(z)
-    return round(100 * easy / total) if total > 3600 else None
+        label = (a.get("te_label") or "").upper() or None
+        if a["sport"] in ("run", "bike") and label not in NO_LABEL:
+            mins = a.get("duration_min") or 0
+            total += mins
+            easy += mins if label in EASY_LABELS else 0
+    return round(100 * easy / total) if total >= 120 else None
 
 
 def bricks(acts: list[dict], today: dt.date, days: int = 42) -> int:
@@ -211,7 +238,7 @@ def bests(acts: list[dict], skip_avg: bool = False) -> list[dict]:
     add("Longest ride", rides, lambda a: a["duration_min"], lambda a: f"{clock(a['duration_min'] * 60)} h:min:s")
     add("Best average power (20 min or more)", [a for a in rides if a.get("power_w") and a["duration_min"] >= 20],
         lambda a: a["power_w"], lambda a: f"{a['power_w']:.0f} W")
-    swims = [a for a in acts if a["sport"] == "swim" and _swim_m(a) > 0]
+    swims = [a for a in acts if a["sport"] == "swim" and _real_swim(a)]
     add("Longest swim", swims, _swim_m, lambda a: f"{_swim_m(a):.0f} m")
     return out
 
@@ -272,7 +299,7 @@ def goals(cfg: dict, acts: list[dict], today: dt.date, pred: dict | None, weight
                             "3 a week, as planned", "Consistency matters more than any single session."))
         elif kind.startswith("tri"):
             swims = sum(1 for a in r28 if a["sport"] == "swim") / 4
-            swim_long = max((_swim_m(a) for a in _between(acts, d42, end, "swim")), default=0)
+            swim_long = max((_swim_m(a) for a in _between(acts, d42, end, "swim") if _real_swim(a)), default=0)
             bike_h = sum(a["duration_min"] or 0 for a in r28 if a["sport"] == "bike") / 60 / 4
             swim_target = {"tri_sprint": 750, "tri_olympic": 1500}.get(kind, 1500)
             s.append(signal("Swims per week (4-week average)", swims, f"{swims:.1f}", 1.5, 0.75,
@@ -293,8 +320,9 @@ def goals(cfg: dict, acts: list[dict], today: dt.date, pred: dict | None, weight
             if ftp and weight:
                 g["wkg"] = f"{ftp / weight:.2f} W/kg (FTP {ftp} W, {weight:g} kg)"
         if easy is not None:
-            s.append(signal("Easy share of run and ride time", easy, f"{easy}%", 75, 65,
-                            "about 80% easy is the usual advice", "Keep easy days really easy."))
+            s.append(signal("Easy sessions (share of run and ride time, 4 weeks)", easy, f"{easy}%", 70, 55,
+                            "Garmin's label for each session (recovery or aerobic base); about 80% easy is the usual "
+                            "advice, less in a build with a race", "Keep easy days really easy."))
         out.append(g)
     return out
 

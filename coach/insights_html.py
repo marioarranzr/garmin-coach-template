@@ -304,6 +304,10 @@ def gear_tab(ins: dict) -> str:
     rows = ""
     for g in ins["gear"]:
         limit = f" of {g['max_km']} km" if g["max_km"] else ""
+        if g["max_km"] and g["km"] >= g["max_km"]:
+            limit += ' <span style="color:var(--warn)">· past the limit you set</span>'
+        elif g["max_km"] and g["km"] >= 0.85 * g["max_km"]:
+            limit += ' <span style="color:var(--warn)">· near the limit you set</span>'
         rows += (f'<tr><td><strong>{_e(g["name"])}</strong><div class="muted">{_e(g["type"])}</div></td>'
                  f'<td>{g["km"]} km{limit}</td><td class="muted">{g["uses"]} activities</td></tr>')
     return f'<h2 class="sh">Gear</h2><div class="ch"><table class="sg">{rows}</table></div>'

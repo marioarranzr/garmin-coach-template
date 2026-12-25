@@ -2921,6 +2921,14 @@ def test_dashboard_insight_tabs_and_password_lock():
     api.get_personal_record = lambda: [{"typeId": 3, "value": 1180.4, "activityType": "running",
                                         "actStartDateTimeLocalFormatted": "2026-05-01 09:00:00"},
                                        {"typeId": 7, "value": 21100.0, "activityType": "running"}]
+    # easy share from Garmin's session labels; an impossible swim is left out; Garmin's daily predictions fill the history
+    acts = [{"date": "2026-10-10", "sport": "run", "duration_min": 80, "te_label": "AEROBIC_BASE"},
+            {"date": "2026-10-12", "sport": "run", "duration_min": 40, "te_label": "VO2MAX"},
+            {"date": "2026-10-13", "sport": "bike", "duration_min": 90, "te_label": None}]
+    assert I.easy_share(acts, d) == 67
+    assert not I._real_swim({"distance_km": 11.88, "duration_min": 60}) and I._real_swim({"swum_m": 1500, "duration_min": 32})
+    api.get_race_predictions = lambda s, e, t: [{"calendarDate": "2026-09-01", "timeHalfMarathon": 6240.0}, {"calendarDate": "x"}]
+    assert I.prediction_history(api, d, d) == {"2026-09-01": {"hm": 6240.0}}
     assert I.records(api) == [{"label": "Best 5 km (Garmin record)", "value": "19:40", "date": "2026-05-01", "type": 3}]
     locked = K.lock(private, "correct horse")
     assert "HRV last night" not in locked

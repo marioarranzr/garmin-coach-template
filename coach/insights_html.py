@@ -27,6 +27,8 @@ CSS = """
 .st{white-space:nowrap;font-weight:600;font-size:.74rem}
 .st-ok-t{color:var(--ok)}.st-building-t{color:var(--warn)}.st-gap-t{color:#ff7b6b}.st-unknown-t{color:var(--muted)}
 .tip-hit{fill:transparent}
+@media (min-width:760px){.strip.four{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:600px){.hdr-meta .btn{display:none}}
 .trend-h{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border);margin:24px 0 12px}
 .trend-h .sh{border:0;margin:0;padding-bottom:6px}
 .rng{display:flex;gap:2px;padding-bottom:6px}
@@ -231,7 +233,7 @@ def today_tab(ins: dict, private: bool, session_html: str) -> str:
     tiles.append(_tile("Leg fatigue", legs["level"].title(), "last 3 days against your usual"))
     locked = "" if private else ('<p class="empty-note">Sleep, HRV, heart rate and body data are hidden: this page has no '
                                  'password yet (add the DASHBOARD_PASSWORD secret).</p>')
-    return (f'<div class="strip">{"".join(tiles)}</div>{locked}<h2 class="sh">Today\'s session</h2>{session_html}'
+    return (f'<div class="strip four">{"".join(tiles)}</div>{locked}<h2 class="sh">Today\'s session</h2>{session_html}'
             + changes_html(dict(ins, changes=[c for c in ins.get("changes") or [] if private or c["label"] not in PRIVATE])))
 
 

@@ -80,15 +80,18 @@ def health_history(api, root: Path, today: dt.date, limit: int = BACKFILL_PER_RU
     return rows
 
 
-def prediction_history(api, start: dt.date, end: dt.date, strict: bool = False) -> dict[str, dict]:
+def prediction_history(api, start: dt.date, end: dt.date, strict: bool = False, kind: str = "daily") -> dict[str, dict]:
     """Garmin's daily race predictions between two dates (at most a year apart). strict: errors are raised."""
     fn = getattr(api, "get_race_predictions", None)
     if fn is None:
         return {}
-    raw = fn(start.isoformat(), end.isoformat(), "daily") if strict else G._safe(fn, start.isoformat(), end.isoformat(), "daily")
+    raw = fn(start.isoformat(), end.isoformat(), kind) if strict else G._safe(fn, start.isoformat(), end.isoformat(), kind)
     out = {}
     for e in raw if isinstance(raw, list) else []:
-        day = str(e.get("calendarDate") or e.get("fromCalendarDate") or "")[:10] if isinstance(e, dict) else ""
+        day = str(e.get("calendarDate") or e.get("fromCalendarDate") or e.get("month") or e.get("startDate") or "")[:10] \
+            if isinstance(e, dict) else ""
+        if len(day) == 7:                              # a month: its first day
+            day += "-01"
         p = {k: float(e[key]) for k, key in (("5k", "time5K"), ("10k", "time10K"), ("hm", "timeHalfMarathon"),
                                               ("marathon", "timeMarathon")) if isinstance(e.get(key), (int, float)) and e[key] > 0}
         if len(day) == 10 and p:
@@ -158,6 +161,8 @@ def prediction_backfill(api, root: Path, today: dt.date, health: dict) -> dict[s
     h = _read_json(p)
     pred = dict(h.get("pred") or {})
     first = min([d for d, r in health.items() if r.get("pred")] or [today.isoformat()])
+    if h.get("pred_v") != 2:                         # the first version only asked for daily values: start again
+        h.pop("pred_from", None)
     cur = dt.date.fromisoformat(h.get("pred_from") or first)
     target = today - dt.timedelta(days=365 * YEARS)
     for _ in range(CHUNKS_PER_RUN):
@@ -165,14 +170,15 @@ def prediction_backfill(api, root: Path, today: dt.date, health: dict) -> dict[s
             break
         lo = max(target, cur - dt.timedelta(days=364))
         try:
-            got = prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True)
+            got = (prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True)
+                   or prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True, kind="monthly"))
         except Exception as e:  # noqa: BLE001 — try again next run
             log.warning("Couldn't read Garmin's older race predictions: %s", e)
             break
         pred.update({d: {k: round(v) for k, v in x.items()} for d, x in got.items()})
         cur = lo
-    if pred != (h.get("pred") or {}) or h.get("pred_from") != cur.isoformat():
-        h["pred"], h["pred_from"] = dict(sorted(pred.items())), cur.isoformat()
+    if pred != (h.get("pred") or {}) or h.get("pred_from") != cur.isoformat() or h.get("pred_v") != 2:
+        h["pred"], h["pred_from"], h["pred_v"] = dict(sorted(pred.items())), cur.isoformat(), 2
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(h, separators=(",", ":")) + "\n", encoding="utf-8")
     return pred
@@ -399,11 +405,17 @@ def _median(xs: list[float]) -> float | None:
     return (xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2) if xs else None
 
 
-def swim_pace(acts: list[dict], end: dt.date) -> tuple[float | None, int]:
-    """Median training pace (s/100 m) of swims of 400 m or more in the WINDOW days up to `end`, and how many."""
-    paces = [a["duration_min"] * 60 / (_swim_m(a) / 100) for a in _between(acts, end - dt.timedelta(days=WINDOW - 1),
-             end + dt.timedelta(days=1), "swim") if _real_swim(a) and _swim_m(a) >= 400 and a.get("duration_min")]
-    return _median(paces), len(paces)
+RIEGEL = 1.06                                          # time grows with distance^1.06 (Riegel)
+
+
+def swim_form(acts: list[dict], end: dt.date) -> dict:
+    """Swims in the WINDOW days up to `end`: median training pace (s/100 m, swims of 400 m+), count and last swim."""
+    win = [a for a in _between(acts, end - dt.timedelta(days=WINDOW - 1), end + dt.timedelta(days=1), "swim")
+           if _real_swim(a)]
+    paces = [a["duration_min"] * 60 / (_swim_m(a) / 100) for a in win if _swim_m(a) >= 400 and a.get("duration_min")]
+    every = [a["date"] for a in acts if a["sport"] == "swim" and _real_swim(a) and a["date"] <= end.isoformat()]
+    return {"pace": _median(paces) if len(paces) >= 2 else None, "per_week": len(win) / (WINDOW / 7),
+            "last": max(every) if every else None}
 
 
 def ride_power(acts: list[dict], end: dt.date) -> float | None:
@@ -414,12 +426,30 @@ def ride_power(acts: list[dict], end: dt.date) -> float | None:
     return max(ps) if ps else None
 
 
+def best_run(acts: list[dict], end: dt.date, days: int = 84) -> dict | None:
+    """The hardest real run effort (a race or hard session of 3 km+, Garmin training effect 4+) in the `days` up to
+    `end`, as its 5 km equivalent (Riegel). Easy runs aren't efforts, so they don't count."""
+    best = None
+    for a in _between(acts, end - dt.timedelta(days=days - 1), end + dt.timedelta(days=1), "run"):
+        km, mins = a.get("distance_km") or 0, a.get("duration_min") or 0
+        hard = (a.get("aerobic_te") or 0) >= 4.0 or (a.get("anaerobic_te") or 0) >= 2.5
+        if km >= 3 and mins and hard:
+            eq = mins * 60 * (5 / km) ** RIEGEL
+            if best is None or eq < best["eq5k"]:
+                best = {"eq5k": eq, "km": km, "time": mins * 60, "date": a["date"], "name": a.get("name") or "run"}
+    return best
+
+
 def tri_estimate(last: dict, kind: str, acts_now: list[dict], acts_then: list[dict], today: dt.date,
                  pred_now: dict | None, pred_then: dict | None) -> dict:
-    """Each leg of last year's race scaled by how that sport's form changed since then:
-    run by Garmin's 5 km prediction, bike by best 20'+ ride power (speed ~ power^(1/3) on the flat),
-    swim by median training pace. A leg without data on both sides keeps last year's time."""
+    """Each leg of last year's race, scaled by how that sport's form changed since then (if the race were today):
+    - run: best real effort of the last 12 weeks vs the 12 weeks before last year's race, as 5 km equivalents
+      (Garmin's 5 km prediction only when there's no effort to compare);
+    - bike: best 20'+ ride power, speed ~ power^(1/3) on the flat;
+    - swim: training pace (allowed to count for at most 3 % faster: pool sets are a weak race predictor), plus a
+      penalty for weeks without swimming and for swimming less often than before last year's race (rule of thumb)."""
     then = dt.date.fromisoformat(str(last["date"]))
+    before = then - dt.timedelta(days=1)
     swim_m, bike_km, run_km = LEGS.get(kind, LEGS["tri_sprint"])
     out = {"date": then.isoformat(), "legs": []}
 
@@ -428,28 +458,51 @@ def tri_estimate(last: dict, kind: str, acts_now: list[dict], acts_then: list[di
         out["legs"].append({"leg": name, "last": last_s, "est": round(est), "known": ratio is not None,
                             "basis": basis, "pace_last": pace(last_s), "pace_est": pace(est)})
 
-    sn, nn = swim_pace(acts_now, today)
-    st, nt = swim_pace(acts_then, then)
-    leg("Swim", _parse_time(last["swim"]), sn / st if sn and st and nn >= 2 and nt >= 2 else None,
-        f"training pace {clock(sn)} /100 m now vs {clock(st)} before last year's race" if sn and st and nn >= 2 and nt >= 2
-        else "not enough swims to compare (needs 2+ of 400 m in the last 8 weeks): last year's time kept",
-        lambda s: f"{clock(s / (swim_m / 100))} /100 m")
-    pn, pt = ride_power(acts_now, today), ride_power(acts_then, then)
+    # swim
+    sn, st = swim_form(acts_now, today), swim_form(acts_then, before)
+    if sn["last"] or sn["pace"]:
+        pace_ratio = min(max(sn["pace"] / st["pace"], 0.97), 1.10) if sn["pace"] and st["pace"] else 1.0
+        weeks_off = (today - dt.date.fromisoformat(sn["last"])).days / 7 if sn["last"] else 8
+        off = min(0.10, 0.02 * max(0.0, weeks_off - 1))
+        less = 0.04 * (1 - min(1.0, sn["per_week"] / st["per_week"])) if st["per_week"] else 0.0
+        bits = [f"training pace {clock(sn['pace'])} vs {clock(st['pace'])} /100 m" if sn["pace"] and st["pace"] else
+                "too few recent swims to compare pace",
+                f"{weeks_off:.0f} weeks since the last swim (+{off:.0%})" if off else "",
+                f"{sn['per_week']:.1f} swims a week vs {st['per_week']:.1f} then (+{less:.0%})" if less >= 0.005 else ""]
+        leg("Swim", _parse_time(last["swim"]), pace_ratio * (1 + off + less), "; ".join(b for b in bits if b),
+            lambda s: f"{clock(s / (swim_m / 100))} /100 m")
+    else:
+        leg("Swim", _parse_time(last["swim"]), None, "no swims recorded: last year's time kept",
+            lambda s: f"{clock(s / (swim_m / 100))} /100 m")
+    # bike
+    pn, pt = ride_power(acts_now, today), ride_power(acts_then, before)
     leg("Bike", _parse_time(last["bike"]), (pt / pn) ** (1 / 3) if pn and pt else None,
         f"best 20'+ ride {pn:.0f} W now vs {pt:.0f} W before last year's race" if pn and pt
         else "no ride power to compare: last year's time kept",
         lambda s: f"{bike_km / (s / 3600):.1f} km/h")
+    # run
+    en, et = best_run(acts_now, today), best_run(acts_then, before)
     rn, rt = (pred_now or {}).get("5k"), (pred_then or {}).get("5k")
-    leg("Run", _parse_time(last["run"]), rn / rt if rn and rt else None,
-        f"Garmin's 5 km prediction {clock(rn)} now vs {clock(rt)} then" if rn and rt
-        else "no Garmin prediction from then: last year's time kept",
-        lambda s: f"{clock(s / run_km)} /km")
+
+    def eff(e):
+        return f"{e['name']} {e['km']:.1f} km in {clock(e['time'])} ({_day_short(e['date'])}, ≈{clock(e['eq5k'])} for 5 km)"
+    if en and et:
+        ratio, basis = min(max(en["eq5k"] / et["eq5k"], 0.85), 1.25), f"best effort now: {eff(en)}; then: {eff(et)}"
+    elif rn and rt:
+        ratio, basis = rn / rt, f"no hard run to compare: Garmin's 5 km prediction {clock(rn)} now vs {clock(rt)} then"
+    else:
+        ratio, basis = None, "no hard run or prediction to compare: last year's time kept"
+    leg("Run", _parse_time(last["run"]), ratio, basis, lambda s: f"{clock(s / run_km)} /km")
     total_last = _parse_time(last["total"])
     trans = max(0.0, total_last - sum(x["last"] for x in out["legs"]))
     out["legs"].append({"leg": "Transitions", "last": round(trans), "est": round(trans), "known": True,
                         "basis": "kept as last year", "pace_last": "", "pace_est": ""})
     out["total_last"], out["total_est"] = round(total_last), round(sum(x["est"] for x in out["legs"]))
     return out
+
+
+def _day_short(iso: str) -> str:
+    return dt.date.fromisoformat(iso).strftime("%d %b %Y").lstrip("0")
 
 
 # ── week on week ─────────────────────────────────────────────────────────────
@@ -547,7 +600,7 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
         if last:
             try:
                 d0 = dt.date.fromisoformat(str(last["date"]))
-                lo = d0 - dt.timedelta(days=WINDOW)
+                lo = d0 - dt.timedelta(days=84)
                 then_acts = S.merge(G.fetch_activities(api, lo, d0), S.fetch(lo, d0))[0]
                 pred_at = prediction_history(api, d0 - dt.timedelta(days=10), d0)
                 pred_race = pred_at[max(pred_at)] if pred_at else next(

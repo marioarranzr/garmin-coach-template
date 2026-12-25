@@ -23,6 +23,7 @@ import webbrowser
 from pathlib import Path
 
 from . import garmin_api as G
+from . import insights
 from . import paces as P
 from . import week as W
 from .calendar import Calendar
@@ -1277,13 +1278,16 @@ _PAGE = (
     '<div class="strip">__STATUS_STRIP__</div>\n'
     '\n'
     '<nav class="tabs" role="tablist">\n'
-    '  <button class="tab active" data-tab="week" onclick="showTab(this)">&#x1F4C5;&nbsp;Week</button>\n'
+    '__TABS_BEFORE__'
+    '  <button class="tab__WEEK_ON__" data-tab="week" onclick="showTab(this)">&#x1F4C5;&nbsp;Week</button>\n'
+    '__TABS_AFTER__'
     '  <button class="tab"        data-tab="log"  onclick="showTab(this)">&#x1F4CA;&nbsp;Log</button>\n'
     '  <button class="tab"        data-tab="strength" onclick="showTab(this)">&#x1F3CB;&nbsp;Strength</button>\n'
     '</nav>\n'
     '\n'
     '<!-- Tab: Week -->\n'
-    '<section id="week" class="section active">\n'
+    '__SECTIONS__'
+    '<section id="week" class="section__WEEK_ON__">\n'
     '__WEEK_CONTENT__\n'
     '</section>\n'
     '\n'
@@ -1453,9 +1457,39 @@ def _refresh_button() -> str:
     return '<button class="btn" onclick="location.reload()">&#8635;&nbsp;Refresh</button>'
 
 
-def render_html(data: dict) -> str:
-    return (
+def _insight_tabs(data: dict, private: bool) -> tuple[str, str, str]:
+    """(tabs before Week, tabs after it, their sections) — empty without `data["insights"]`."""
+    ins = data.get("insights")
+    if not ins:
+        return "", "", ""
+    from . import insights_html as IH
+
+    def tab(key: str, icon: str, label: str, on: bool = False) -> str:
+        return (f'<button class="tab{" active" if on else ""}" data-tab="{key}" onclick="showTab(this)">'
+                f'{icon}&nbsp;{label}</button>\n')
+
+    today = next((d for d in data["this_week"] if d["is_today"]), None)
+    session = f'<div class="week-list">{_week_row(today)}</div>' if today else '<p class="empty-note">No plan for today.</p>'
+    pages = [("today", IH.today_tab(ins, private, session)), ("goals", IH.goals_tab(ins))]
+    after = tab("goals", "&#x1F3AF;", "Goals")
+    if private:
+        pages.append(("body", IH.body_tab(ins)))
+        after += tab("body", "&#x2764;&#xFE0F;", "Body")
+    pages += [("trends", IH.trends_tab(ins)), ("gear", IH.gear_tab(ins))]
+    after += tab("trends", "&#x1F4C8;", "Trends") + tab("gear", "&#x1F45F;", "Gear")
+    sections = "".join(f'<section id="{k}" class="section{" active" if k == "today" else ""}">{v}</section>\n'
+                       for k, v in pages)
+    return tab("today", "&#x2600;&#xFE0F;", "Today", True), after, sections + f"<style>{IH.CSS}</style>{IH.JS}"
+
+
+def render_html(data: dict, private: bool = True) -> str:
+    """`private`: the page is only yours (local, or password-locked), so it may show sleep, HRV and body data."""
+    before, after, sections = _insight_tabs(data, private)
+    page = (
         _PAGE
+        .replace("__TABS_BEFORE__", before)
+        .replace("__TABS_AFTER__", after)
+        .replace("__WEEK_ON__", "" if before else " active")
         .replace("__PHASE__", _e(data["phase"]["name"].replace("_", " ").title()))
         .replace("__GENERATED_ISO__", _e(data["generated_at"]))
         .replace("__GENERATED_AT__", _e(data["generated_at"]))
@@ -1467,6 +1501,9 @@ def render_html(data: dict) -> str:
         .replace("__WEEK_PROGRESS__", _week_progress(data))
         .replace("__ACT_ROWS__", "\n".join(_act_row(a) for a in data["activities"]))
     )
+    # last, so nothing inside these sections is read as a placeholder; the chart tooltip lives further down the page
+    page = page.replace("__SECTIONS__", sections)
+    return page
 
 
 # ── server ────────────────────────────────────────────────────────────────────
@@ -1482,6 +1519,7 @@ def serve(root: Path, port: int = PORT, open_browser: bool = True) -> None:
             path = self.path.split("?")[0]
             try:
                 data = build_data(api, cfg)
+                data["insights"] = insights.collect(api, cfg, dt.date.fromisoformat(data["today"]), root)
                 if path == "/api/data":
                     body = json.dumps(data, default=str, ensure_ascii=False).encode("utf-8")
                     ctype = "application/json; charset=utf-8"

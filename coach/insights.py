@@ -1,0 +1,315 @@
+"""The numbers behind the dashboard's Today, Goals, Body, Trends and Gear tabs.
+
+Everything is computed here from Garmin, Strava and Withings data (no AI). Daily recovery figures are kept in
+`data/coach_log/health.json`, filled a few weeks per run until the history is complete.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import logging
+from pathlib import Path
+
+from . import body as B
+from . import garmin_api as G
+from . import load as L
+from . import strava as S
+from . import withings as WI
+
+log = logging.getLogger(__name__)
+HEALTH = "data/coach_log/health.json"
+HISTORY_DAYS, BACKFILL_PER_RUN, ACT_WEEKS = 120, 30, 30
+
+
+# ── recovery history ─────────────────────────────────────────────────────────
+def _read_json(p: Path) -> dict:
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _day_health(api, d: dt.date) -> dict | None:
+    """One day's recovery figures; None if Garmin didn't answer (try again another run)."""
+    ds = d.isoformat()
+    stats = G._safe(api.get_stats, ds)
+    if stats is None:
+        return None
+    sleep = (G._safe(api.get_sleep_data, ds, default={}) or {}).get("dailySleepDTO") or {}
+    hrv = (G._safe(api.get_hrv_data, ds, default={}) or {}).get("hrvSummary") or {}
+    tr = G._safe(api.get_training_readiness, ds, default=[]) or []
+    tr = [tr] if isinstance(tr, dict) else tr
+    tr = sorted((t for t in tr if isinstance(t, dict) and t.get("score") is not None), key=G._readiness_ts)
+    secs = sleep.get("sleepTimeSeconds")
+    base = hrv.get("baseline") or {}
+    row = {
+        "sleep_h": round(secs / 3600, 1) if secs else None,
+        "sleep_score": G.find_key(sleep.get("sleepScores") or {}, "value"),
+        "hrv": hrv.get("lastNightAvg"),
+        "hrv_low": base.get("balancedLow"),
+        "hrv_high": base.get("balancedUpper"),
+        "rhr": stats.get("restingHeartRate"),
+        "stress": stats.get("averageStressLevel"),
+        "battery": stats.get("bodyBatteryHighestValue"),
+        "readiness": tr[0]["score"] if tr else None,
+    }
+    return {k: v for k, v in row.items() if isinstance(v, (int, float)) and v >= 0}
+
+
+def health_history(api, root: Path, today: dt.date, limit: int = BACKFILL_PER_RUN) -> dict[str, dict]:
+    p = Path(root) / HEALTH
+    rows = _read_json(p)
+    before = json.dumps(rows, sort_keys=True)
+    wanted = [today, today - dt.timedelta(days=1)]
+    older = [today - dt.timedelta(days=n) for n in range(2, HISTORY_DAYS)]
+    wanted += [d for d in older if d.isoformat() not in rows][:limit]
+    for d in wanted:
+        row = _day_health(api, d)
+        if row is not None:
+            old = rows.get(d.isoformat()) or {}
+            rows[d.isoformat()] = {**old, **row}
+    pred = G.fetch_race_predictions(api)
+    if pred:
+        rows.setdefault(today.isoformat(), {})["pred"] = pred
+    if json.dumps(rows, sort_keys=True) != before:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(rows, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
+    return rows
+
+
+# ── gear ─────────────────────────────────────────────────────────────────────
+def gear(api) -> list[dict]:
+    profile = G.find_key(G._safe(getattr(api, "get_device_last_used", lambda: {}), default={}) or {}, "userProfileNumber")
+    if not profile or not hasattr(api, "get_gear"):
+        return []
+    out = []
+    for g in G._safe(api.get_gear, str(profile), default=[]) or []:
+        if not isinstance(g, dict) or g.get("gearStatusName") == "retired":
+            continue
+        stats = G._safe(api.get_gear_stats, g.get("uuid"), default={}) or {}
+        out.append({
+            "name": g.get("displayName") or g.get("customMakeModel") or g.get("gearMakeName") or "Gear",
+            "type": g.get("gearTypeName") or "",
+            "km": round((stats.get("totalDistance") or 0) / 1000),
+            "uses": stats.get("totalActivities") or 0,
+            "max_km": round(g["maximumMeters"] / 1000) if g.get("maximumMeters") else None,
+        })
+    return sorted(out, key=lambda x: -x["km"])
+
+
+# ── training numbers ─────────────────────────────────────────────────────────
+def _d(s: str) -> dt.date:
+    return dt.date.fromisoformat(s)
+
+
+def _between(acts: list[dict], start: dt.date, end: dt.date, sport: str | None = None) -> list[dict]:
+    return [a for a in acts if start <= _d(a["date"]) < end and (sport is None or a["sport"] == sport)]
+
+
+def _swim_m(a: dict) -> float:
+    return a.get("swum_m") or (a.get("distance_km") or 0) * 1000
+
+
+def weekly(acts: list[dict], today: dt.date, weeks: int = 26) -> list[dict]:
+    mon = today - dt.timedelta(days=today.weekday())
+    out = []
+    for i in range(weeks - 1, -1, -1):
+        start = mon - dt.timedelta(weeks=i)
+        w = _between(acts, start, start + dt.timedelta(days=7))
+        runs = [a["distance_km"] or 0 for a in w if a["sport"] == "run"]
+        out.append({
+            "week": start.isoformat(),
+            "run_km": round(sum(runs), 1),
+            "long_km": round(max(runs, default=0), 1),
+            "bike_h": round(sum(a["duration_min"] or 0 for a in w if a["sport"] == "bike") / 60, 1),
+            "swim_m": round(sum(_swim_m(a) for a in w if a["sport"] == "swim")),
+            "strength": sum(1 for a in w if a["sport"] == "strength"),
+        })
+    return out
+
+
+def easy_share(acts: list[dict], today: dt.date, days: int = 28) -> int | None:
+    """% of run and ride time in heart-rate zones 1-2."""
+    easy = total = 0.0
+    for a in _between(acts, today - dt.timedelta(days=days), today + dt.timedelta(days=1)):
+        z = a.get("zones")
+        if a["sport"] in ("run", "bike") and z:
+            easy += z[0] + z[1]
+            total += sum(z)
+    return round(100 * easy / total) if total > 3600 else None
+
+
+def bricks(acts: list[dict], today: dt.date, days: int = 42) -> int:
+    """Runs started within 45 minutes of finishing a ride."""
+    n = 0
+    recent = _between(acts, today - dt.timedelta(days=days), today + dt.timedelta(days=1))
+    for run in (a for a in recent if a["sport"] == "run" and a.get("start")):
+        for ride in (a for a in recent if a["sport"] == "bike" and a.get("start") and a["date"] == run["date"]):
+            gap = (dt.datetime.fromisoformat(run["start"][:19]) - dt.datetime.fromisoformat(ride["start"][:19])
+                   ).total_seconds() / 60 - (ride["duration_min"] or 0)
+            if -5 <= gap <= 45:
+                n += 1
+                break
+    return n
+
+
+def efficiency(acts: list[dict]) -> list[tuple[str, float]]:
+    """Metres per heartbeat on easy runs, by week: going up means fitter at the same effort."""
+    by_week: dict[str, list[float]] = {}
+    for a in acts:
+        if a["sport"] == "run" and a.get("avg_hr") and (a.get("aerobic_te") or 9) < 3.5 \
+                and (a.get("distance_km") or 0) >= 3 and a.get("duration_min"):
+            d = _d(a["date"])
+            key = (d - dt.timedelta(days=d.weekday())).isoformat()
+            by_week.setdefault(key, []).append(a["distance_km"] * 1000 / a["duration_min"] / a["avg_hr"])
+    return [(k, round(sum(v) / len(v), 3)) for k, v in sorted(by_week.items())]
+
+
+def bests(acts: list[dict]) -> list[dict]:
+    out = []
+
+    def add(label, items, key, fmt, pick=max):
+        if items:
+            a = pick(items, key=key)
+            out.append({"label": label, "value": fmt(a), "date": a["date"]})
+
+    runs = [a for a in acts if a["sport"] == "run" and a.get("duration_min") and a.get("distance_km")]
+    add("Longest run", runs, lambda a: a["distance_km"], lambda a: f"{a['distance_km']:g} km")
+    for km in (5, 10):
+        add(f"Fastest run of {km} km or more (average)", [a for a in runs if a["distance_km"] >= km],
+            lambda a: a["duration_min"] / a["distance_km"],
+            lambda a: f"{clock(a['duration_min'] / a['distance_km'] * 60)} /km", min)
+    rides = [a for a in acts if a["sport"] == "bike" and a.get("duration_min")]
+    add("Longest ride", rides, lambda a: a["duration_min"], lambda a: f"{clock(a['duration_min'] * 60)} h:min:s")
+    add("Best average power (20 min or more)", [a for a in rides if a.get("power_w") and a["duration_min"] >= 20],
+        lambda a: a["power_w"], lambda a: f"{a['power_w']:.0f} W")
+    swims = [a for a in acts if a["sport"] == "swim" and _swim_m(a) > 0]
+    add("Longest swim", swims, _swim_m, lambda a: f"{_swim_m(a):.0f} m")
+    return out
+
+
+def clock(seconds: float) -> str:
+    s = int(round(seconds))
+    h, m, s = s // 3600, s % 3600 // 60, s % 60
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
+def _parse_time(text) -> float | None:
+    try:
+        sec = 0.0
+        for part in str(text).split(":"):
+            sec = sec * 60 + float(part)
+        return sec or None
+    except ValueError:
+        return None
+
+
+# ── goals ────────────────────────────────────────────────────────────────────
+def signal(label: str, value: float | None, shown: str, ok: float, building: float, reference: str, tip: str) -> dict:
+    state = "unknown" if value is None else "ok" if value >= ok else "building" if value >= building else "gap"
+    return {"label": label, "value": shown, "state": state, "reference": reference, "tip": tip}
+
+
+def goals(cfg: dict, acts: list[dict], today: dt.date, pred: dict | None, weight: float | None) -> list[dict]:
+    """For each A race ahead: the few signals that say how preparation is going."""
+    end = today + dt.timedelta(days=1)
+    d28, d42 = today - dt.timedelta(days=27), today - dt.timedelta(days=41)
+    r28 = _between(acts, d28, end)
+    run_week = sum(a["distance_km"] or 0 for a in r28 if a["sport"] == "run") / 4
+    longest = max((a["distance_km"] or 0 for a in _between(acts, d42, end, "run")), default=0)
+    runs_week = sum(1 for a in r28 if a["sport"] == "run") / 4
+    easy = easy_share(acts, today)
+    out = []
+    for race in sorted(cfg.get("races") or [], key=lambda r: str(r["date"])):
+        day = _d(str(race["date"]))
+        kind = race.get("kind", "")
+        if day < today or race.get("priority", "A") != "A":
+            continue
+        g = {"name": race.get("name") or kind, "date": day.isoformat(), "days": (day - today).days,
+             "goal": race.get("goal_time"), "predicted": None, "signals": []}
+        s = g["signals"]
+        if kind == "half":
+            if pred and pred.get("hm"):
+                g["predicted"] = clock(pred["hm"])
+                want = _parse_time(race.get("goal_time"))
+                if want:
+                    g["gap_s"] = round(pred["hm"] - want)
+            s.append(signal("Running per week (4-week average)", run_week, f"{run_week:.1f} km", 32, 20,
+                            "over 32 km/week went with faster half marathons",
+                            "Build weekly volume gradually, following the plan."))
+            s.append(signal("Longest run (last 6 weeks)", longest, f"{longest:g} km", 18, 12,
+                            "aim for 18-21 km some weeks before the race",
+                            "Grow the Sunday long run step by step."))
+            s.append(signal("Runs per week", runs_week, f"{runs_week:.1f}", 2.75, 2,
+                            "3 a week, as planned", "Consistency matters more than any single session."))
+        elif kind.startswith("tri"):
+            swims = sum(1 for a in r28 if a["sport"] == "swim") / 4
+            swim_long = max((_swim_m(a) for a in _between(acts, d42, end, "swim")), default=0)
+            bike_h = sum(a["duration_min"] or 0 for a in r28 if a["sport"] == "bike") / 60 / 4
+            swim_target = {"tri_sprint": 750, "tri_olympic": 1500}.get(kind, 1500)
+            s.append(signal("Swims per week (4-week average)", swims, f"{swims:.1f}", 1.5, 0.75,
+                            "rule of thumb: 2 a week in the triathlon block",
+                            "Start regular swimming before the triathlon block."))
+            s.append(signal("Longest swim (last 6 weeks)", swim_long, f"{swim_long:.0f} m", swim_target * 1.3,
+                            swim_target * 0.7, f"comfortably beyond the {swim_target} m race swim",
+                            "Lengthen one swim a week."))
+            s.append(signal("Cycling per week (4-week average)", bike_h, f"{bike_h:.1f} h", 2.5, 1.5,
+                            "rule of thumb: 2.5 h or more for a sprint", "Keep two rides a week."))
+            s.append(signal("Running per week (4-week average)", run_week, f"{run_week:.1f} km", 18, 12,
+                            "rule of thumb: about 20 km for a sprint", "Keep the three runs."))
+            b = bricks(acts, today)
+            s.append(signal("Bike-to-run sessions (last 6 weeks)", b, str(b), 2, 1,
+                            "rule of thumb: a few in the last 8-10 weeks",
+                            "Add a short run straight after a ride."))
+            ftp = (cfg.get("athlete") or {}).get("ftp_w")
+            if ftp and weight:
+                g["wkg"] = f"{ftp / weight:.2f} W/kg (FTP {ftp} W, {weight:g} kg)"
+        if easy is not None:
+            s.append(signal("Easy share of run and ride time", easy, f"{easy}%", 75, 65,
+                            "about 80% easy is the usual advice", "Keep easy days really easy."))
+        out.append(g)
+    return out
+
+
+# ── everything together ──────────────────────────────────────────────────────
+def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
+    start = today - dt.timedelta(weeks=ACT_WEEKS)
+    acts = G.fetch_activities(api, start, today)
+    acts = S.merge(acts, S.fetch(start, today))[0]
+    health = health_history(api, root, today)
+    if WI.configured():
+        B.add(root, WI.fetch(today - dt.timedelta(days=365)))
+    weighins = [r for r in B.read(root) if r["date"] <= today.isoformat()]
+    weight = next((r["weight_kg"] for r in reversed(weighins) if r.get("weight_kg")), None)
+    preds = [(d, r["pred"]) for d, r in sorted(health.items()) if r.get("pred")]
+    pred = preds[-1][1] if preds else None
+
+    daily = L._daily(acts, cfg)
+    fitness = []
+    ctl = atl = 0.0
+    import math
+    kc, ka = 1 - math.exp(-1 / L.CTL_DAYS), 1 - math.exp(-1 / L.ATL_DAYS)
+    day = start
+    while day <= today:
+        v = daily.get(day.isoformat(), 0.0)
+        ctl, atl = ctl + (v - ctl) * kc, atl + (v - atl) * ka
+        if day >= today - dt.timedelta(weeks=ACT_WEEKS - 6):     # the first weeks only warm the averages up
+            fitness.append((day.isoformat(), round(ctl, 1), round(atl, 1)))
+        day += dt.timedelta(days=1)
+
+    return {
+        "today": today.isoformat(),
+        "health": health,
+        "body": weighins,
+        "form": L.fitness(acts, today, cfg),
+        "legs": L.leg_fatigue(acts, today, cfg),
+        "fitness": fitness,
+        "weekly": weekly(acts, today),
+        "goals": goals(cfg, acts, today, pred, weight),
+        "efficiency": efficiency(acts),
+        "vo2max": sorted({a["date"]: a["vo2max"] for a in acts if a["sport"] == "run" and a.get("vo2max")}.items()),
+        "predicted_hm": [(d, p["hm"]) for d, p in preds if p.get("hm")],
+        "bests": bests(acts),
+        "gear": gear(api),
+    }

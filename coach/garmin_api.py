@@ -175,6 +175,11 @@ def normalize_activity(a: dict) -> dict:
         "anaerobic_te": a.get("anaerobicTrainingEffect"),
         "load": a.get("activityTrainingLoad"),
         "pool_length_m": _pool_length_m(a),
+        # for the dashboard only (the coach's load model doesn't read these)
+        "power_w": a.get("avgPower"),
+        "vo2max": a.get("vO2MaxValue"),
+        "zones": ([a.get(f"hrTimeInZone_{i}") or 0 for i in range(1, 6)]
+                  if any(a.get(f"hrTimeInZone_{i}") for i in range(1, 6)) else None),
         "short_run": sport_of(type_key) == "run" and (a.get("distance") or 0) / 1000 < MIN_RUN_KM,
     }
 

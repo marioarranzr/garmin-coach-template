@@ -677,6 +677,10 @@ and they land in the same file.
 
 ### 6. Optional: Netlify dashboard
 
+**Password.** Add a `DASHBOARD_PASSWORD` secret (a long one: the encrypted page can be downloaded by anyone with
+the address). The page is then encrypted and also shows sleep, HRV, resting heart rate and body data. Without it
+those are left out. Tabs: Today, Week, Goals, Body, Trends, Gear, Log, Strength.
+
 A web page at your own URL showing your training status, this week's plan with coaching
 reasoning, the 12-week trend and all your activities — deployed automatically after each
 daily run.

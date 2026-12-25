@@ -199,10 +199,22 @@ def main(argv=None):
 
     if a.cmd == "export-dashboard":
         from .dashboard import build_data, render_html
+        from .insights import collect
+        from .lock import lock
+        password = os.environ.get("DASHBOARD_PASSWORD", "").strip()
         out_dir = Path(a.output)
         out_dir.mkdir(parents=True, exist_ok=True)
         data = build_data(api, cfg)
-        (out_dir / "index.html").write_text(render_html(data), encoding="utf-8")
+        try:
+            data["insights"] = collect(api, cfg, dt.date.fromisoformat(data["today"]), Path(__file__).resolve().parent.parent)
+        except Exception as e:  # noqa: BLE001 — the plan pages must still be published
+            logging.warning("Couldn't build the new tabs: %s", e)
+        page = render_html(data, private=bool(password))
+        if password:
+            page = lock(page, password)
+        else:
+            print("No DASHBOARD_PASSWORD secret: the page is public, so sleep, HRV and body data are left out.")
+        (out_dir / "index.html").write_text(page, encoding="utf-8")
         print(f"Dashboard exported → {out_dir / 'index.html'}")
 
 

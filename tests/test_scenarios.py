@@ -2893,6 +2893,27 @@ def test_withings_weigh_ins_become_body_entries():
     for k in WI.ENV:
         os.environ.pop(k, None)
 
+
+def test_dashboard_insight_tabs_and_password_lock():
+    import tempfile, base64, re
+    from coach import dashboard as D, insights as I, lock as K
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    d = dt.date(2026, 10, 16)
+    with fresh(), tempfile.TemporaryDirectory() as tmp:
+        api = FakeGarmin(d)
+        data = D.build_data(api, CFG, d)
+        data["insights"] = I.collect(api, CFG, d, Path(tmp))
+        again = I.health_history(api, Path(tmp), d, limit=200)
+    assert len(again) == I.HISTORY_DAYS and data["insights"]["goals"]
+    private, public = D.render_html(data), D.render_html(data, private=False)
+    assert 'id="body"' in private and "HRV last night" in private
+    assert 'id="body"' not in public and "HRV last night" not in public and 'id="goals"' in public
+    assert "__" + "SECTIONS__" not in private
+    locked = K.lock(private, "correct horse")
+    assert "HRV last night" not in locked
+    raw = base64.b64decode(re.search(r'var D="([^"]+)"', locked).group(1))
+    assert AESGCM(K._key("correct horse", raw[:16])).decrypt(raw[16:28], raw[28:], None).decode() == private
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

@@ -161,24 +161,28 @@ def prediction_backfill(api, root: Path, today: dt.date, health: dict) -> dict[s
     h = _read_json(p)
     pred = dict(h.get("pred") or {})
     first = min([d for d, r in health.items() if r.get("pred")] or [today.isoformat()])
-    if h.get("pred_v") != 2:                         # the first version only asked for daily values: start again
+    if h.get("pred_v") != 3:                         # the first version only asked for daily values: start again
         h.pop("pred_from", None)
     cur = dt.date.fromisoformat(h.get("pred_from") or first)
     target = today - dt.timedelta(days=365 * YEARS)
     for _ in range(CHUNKS_PER_RUN):
         if cur <= target:
             break
-        lo = max(target, cur - dt.timedelta(days=364))
+        lo = max(target, cur - dt.timedelta(days=180))
         try:
             got = (prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True)
                    or prediction_history(api, lo, cur - dt.timedelta(days=1), strict=True, kind="monthly"))
+            if not got:
+                raw = api.get_race_predictions(lo.isoformat(), (cur - dt.timedelta(days=1)).isoformat(), "daily")
+                log.warning("Garmin gave no race predictions for %s to %s (answer: %s)", lo, cur - dt.timedelta(days=1),
+                            str(raw)[:300])
         except Exception as e:  # noqa: BLE001 — try again next run
             log.warning("Couldn't read Garmin's older race predictions: %s", e)
             break
         pred.update({d: {k: round(v) for k, v in x.items()} for d, x in got.items()})
         cur = lo
-    if pred != (h.get("pred") or {}) or h.get("pred_from") != cur.isoformat() or h.get("pred_v") != 2:
-        h["pred"], h["pred_from"], h["pred_v"] = dict(sorted(pred.items())), cur.isoformat(), 2
+    if pred != (h.get("pred") or {}) or h.get("pred_from") != cur.isoformat() or h.get("pred_v") != 3:
+        h["pred"], h["pred_from"], h["pred_v"] = dict(sorted(pred.items())), cur.isoformat(), 3
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(json.dumps(h, separators=(",", ":")) + "\n", encoding="utf-8")
     return pred

@@ -118,6 +118,9 @@ runs on time, in your time zone, and starts the workflow through GitHub's API:
    - Advanced → Request method **POST**; headers `Authorization: Bearer <token>`,
      `Accept: application/vnd.github+json`; body
      `{"ref":"main","inputs":{"scheduled":"true"}}`
+   A NAS or any computer that's always on works too, with cron (local time):
+   `*/30 6-9,21 * * *` and
+   `curl -fsS -X POST -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" -d '{"ref":"main","inputs":{"scheduled":"true"}}' https://api.github.com/repos/<you>/<your-repo>/actions/workflows/coach.yml/dispatches`
 3. Keep GitHub's own schedule as a backup: extra runs find the day already
    planned and stop straight away.
 

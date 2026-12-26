@@ -3088,6 +3088,13 @@ def test_tomorrows_draft_done_today_counts_and_is_remembered():
     assert run["followed"] == "Long run 9 km" and run["done_early"] and "2026-12-26|run" in moves
 
 
+def test_an_outside_scheduler_can_start_the_scheduled_run():
+    """The README's request (`inputs: {scheduled: true}`) must be an input the workflow has and uses."""
+    import yaml
+    text = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "coach.yml").read_text()
+    assert "scheduled" in yaml.safe_load(text)[True]["workflow_dispatch"]["inputs"] and "inputs.scheduled" in text
+
+
 def test_easy_runs_only_for_a_sore_tendon():
     from coach import strength as ST
     d = dt.date(2026, 12, 29)

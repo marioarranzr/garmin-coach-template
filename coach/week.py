@@ -168,6 +168,17 @@ def no_back_to_back_runs(sessions: list[Session], d: dt.date, acts: list[dict], 
     return out or [make_rest()], [note], "No run today: you ran yesterday."
 
 
+def apply_rules(sessions: list[Session], led: dict, phase, dist: dict, d: dt.date, acts: list[dict], cfg: dict,
+                wk: int = 0) -> tuple[list[Session], list[str], str]:
+    """`apply` and then `no_back_to_back_runs`. When the second one drops the day's run, what the first
+    one said about that run no longer holds ("this is an easy run instead" on a rest day): it's left out."""
+    out, notes, why = apply(sessions, led, phase, dist, wk)
+    final, more, b2b_why = no_back_to_back_runs(out, d, acts, cfg)
+    if more:
+        _, notes, why = apply([s for s in sessions if s.sport != "run"], led, phase, dist, wk)
+    return final, notes + more, why or b2b_why
+
+
 def as_done(sessions: list[Session], day: dt.date) -> list[dict]:
     """Planned sessions as if done, to draft the following days."""
     return [{"date": day.isoformat(), "sport": s.sport, "name": s.title,
@@ -209,9 +220,7 @@ def drafts(d: dt.date, cfg: dict, acts: list[dict], today: list[Session], days: 
             _, tpl, dist, bdist = week_parts(day, cfg, wt)
             led = ledger(done, day, tpl, dist, bdist, quality_ok=not (wt.get("return_mode") or wt.get("after_gap")) and phase.name != "transition",
                          quality_days=quality_days)
-            sess, notes, _ = apply(sess, led, phase, dist)
-            sess, more, _ = no_back_to_back_runs(sess, day, done, cfg)
-            notes += more
+            sess, notes, _ = apply_rules(sess, led, phase, dist, day, done, cfg)
         out.append((day, phase, sess, notes))
         done += as_done(sess, day)
     return out

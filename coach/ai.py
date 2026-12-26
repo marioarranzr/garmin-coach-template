@@ -147,8 +147,8 @@ def enabled(cfg: dict) -> bool:
 
 DAY_MODELS = {"openai": "gpt-5.4-mini", "anthropic": "claude-sonnet-5-5"}
 # USD per million tokens (input, output): only to show what the AI costs; unknown models count as 0
-PRICES = {"gpt-5.5": (5, 30), "gpt-5.4": (2.5, 15), "gpt-5.4-mini": (0.75, 4.5), "claude-opus-5-5": (4, 20),
-          "claude-sonnet-5-5": (2, 10), "claude-haiku-5-5": (0.1, 0.5)}
+PRICES = {"gpt-5.5": (5, 30), "gpt-5.4": (2.5, 15), "gpt-5.4-mini": (0.75, 4.5), "claude-opus-5-6": (4, 20),
+          "claude-opus-5-5": (4, 20), "claude-sonnet-5-6": (2, 10), "claude-sonnet-5-5": (2, 10), "claude-haiku-5-5": (0.1, 0.5)}
 USAGE: list[dict] = []          # one entry per AI call of this run
 
 
@@ -370,7 +370,7 @@ def _ask_anthropic(client, model: str, context: dict, system: str = SYSTEM, sche
                    name: str = "coach_decision") -> str:
     resp = client.messages.create(
         model=model,
-        max_tokens=1500,
+        max_tokens=16000,          # the model's thinking counts too: a low limit cuts the answer short
         system=system,
         messages=[{"role": "user", "content": "Today's data (JSON):\n" + json.dumps(context, default=str)}],
         output_config={"format": {"type": "json_schema", "schema": schema}},
@@ -378,7 +378,9 @@ def _ask_anthropic(client, model: str, context: dict, system: str = SYSTEM, sche
     u = getattr(resp, "usage", None)
     if u is not None:
         _record(model, name, getattr(u, "input_tokens", 0) or 0, getattr(u, "output_tokens", 0) or 0)
-    return "".join(getattr(b, "text", "") for b in resp.content)
+    if getattr(resp, "stop_reason", None) == "max_tokens":
+        raise RuntimeError("the answer was cut short (max_tokens)")
+    return "".join(getattr(b, "text", None) or "" for b in resp.content)
 
 
 def _client(prov: str, client=None):

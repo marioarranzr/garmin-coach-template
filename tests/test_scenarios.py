@@ -1068,6 +1068,18 @@ def test_long_run_done_early_in_the_week_is_not_repeated():
     assert "long run done Saturday, 13 km" in res["report"]
 
 
+def test_rest_after_an_early_long_run_doesnt_mention_an_easy_run():
+    cfg = dict(_with_preview(), athlete=dict(CFG["athlete"], no_runs_on_consecutive_days=True))
+    for d in (dt.date(2026, 10, 18), dt.date(2026, 10, 17)):      # Sunday itself, and Sunday as Saturday's draft
+        api = FakeGarmin(d)
+        sat = "2026-10-17"
+        api.acts = [a for a in api.acts if not a["startTimeLocal"].startswith(sat)] + [act(sat, "running", 13, 78)]
+        with fresh():
+            res = engine.run_day(api, cfg, d)
+        assert "so this is an easy run" not in res["report"] and "Easy run: you already did" not in res["report"], d
+        assert "you don't run two days in a row" in res["report"], d
+
+
 def test_swim_done_earlier_in_the_week_is_dropped():
     friday = dt.date(2026, 10, 16)                       # template: technique swim on Friday
     api = FakeGarmin(friday)

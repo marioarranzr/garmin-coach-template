@@ -172,7 +172,11 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
         day = start + dt.timedelta(days=i)
         entries = cal.plan(day) or (cal.plan(day, draft=True) if drafts or day >= today else [])
         done = [a for a in acts if a["date"] == day.isoformat()]
-        planned = [e["session"]["title"] for e in entries]
+        # a session done a day early or late belongs to the day you did it: it's shown there, not on its first day
+        gone = {a["followed"] for a in acts if a.get("moved_from") == day.isoformat() and a["date"] != day.isoformat()}
+        entries = [e for e in entries if e["session"]["title"] not in gone]
+        moved = [a["followed"] for a in done if a.get("moved_from")]
+        planned = moved + [e["session"]["title"] for e in entries]
         if not planned and races and day in races:
             planned = [f"RACE: {races[day]}"]          # the race isn't a workout on the watch, but it is the day's plan
         if races and day in races and not entries:      # the race itself: a run covering ≥ 85 % of its distance counts as it
@@ -185,12 +189,10 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
         projected = False
         if not entries and project and horizon and day > horizon:
             planned, projected = project(day), True
-        required = [e["session"]["title"] for e in entries if not e["session"].get("optional")]
+        required = moved + [e["session"]["title"] for e in entries if not e["session"].get("optional")]
         if not entries and races and day in races:
             required = planned[:1]
         followed = {a["followed"] for a in done if a.get("followed")}
-        nxt = (day + dt.timedelta(days=1)).isoformat()
-        followed |= {a["followed"] for a in acts if a["date"] == nxt and a.get("moved_from") == day.isoformat()}   # done a day late
         status = ""      # green: did what was planned; yellow: planned but done differently, less or not at all
         if required and day <= today:
             if all(t in followed for t in required):

@@ -205,6 +205,8 @@ def main(argv=None):
         out_dir = Path(a.output)
         out_dir.mkdir(parents=True, exist_ok=True)
         data = build_data(api, cfg)
+        for r in data.get("this_week") or []:       # in the run's log: what the Week tab shows
+            print(f"Week tab · {r['weekday'][:3]} [{r['status'] or '-'}] {' + '.join(r['planned']) or 'Rest'} | done: {'; '.join(r['done']) or '-'}")
         for w in data.get("strength") or []:        # in the run's log: what the Strength tab shows
             if not w["is_past"]:
                 print(f"Strength tab · {w['weekday']} · {w['title']}: " + ", ".join(

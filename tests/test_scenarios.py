@@ -3088,6 +3088,28 @@ def test_tomorrows_draft_done_today_counts_and_is_remembered():
     assert run["followed"] == "Long run 9 km" and run["done_early"] and "2026-12-26|run" in moves
 
 
+def test_a_session_done_on_another_day_is_shown_on_the_day_you_did_it():
+    from coach import dashboard as D
+    from coach.calendar import session_from
+    sat, sun = dt.date(2026, 12, 26), dt.date(2026, 12, 27)
+    class Cal:
+        plans = {}
+        def plan(self, day, draft=False):
+            return self.plans.get(day, []) if not draft else []
+    run = {"date": "2026-12-26", "sport": "run", "name": "Winterthur Running", "duration_min": 51, "distance_km": 9.01,
+           "followed": "Long run 9 km", "moved_from": "2026-12-27", "done_early": True}
+    long_run = [{"session": session_from("Long run 9 km", {"min": 51})}]
+    for left_in_calendar in ({}, {sun: long_run}):                      # before and after the plan is redone
+        Cal.plans = left_in_calendar
+        a, b = D._day_rows(Cal(), [dict(run)], sat, 2, sat)
+        assert a["planned"] == ["Long run 9 km"] and a["status"] == "ok" and a["done_status"] == ["ok"]
+        assert b["planned"] == []
+    late = dict(run, date="2026-12-27", moved_from="2026-12-26", done_early=False)
+    Cal.plans = {sat: long_run}
+    a, b = D._day_rows(Cal(), [late], sat, 2, sun)
+    assert a["planned"] == [] and b["planned"] == ["Long run 9 km"] and b["status"] == "ok"
+
+
 def test_an_outside_scheduler_can_start_the_scheduled_run():
     """The README's request (`inputs: {scheduled: true}`) must be an input the workflow has and uses."""
     import yaml

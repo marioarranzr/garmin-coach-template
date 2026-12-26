@@ -242,6 +242,34 @@ def rest_day_marker(cfg: dict, day: dt.date, api=None) -> dict | None:
     return None
 
 
+def move_task(cfg: dict, title: str, origin: dt.date, day: dt.date, api=None) -> None:
+    """A session done on another day: its title goes to that day's plan task and leaves the day it was planned for."""
+    settings = cfg.get("todoist") or {}
+    try:
+        api = _client(api)
+        pid = api and _find_project(api, str(settings.get("plan_project", "Training plan")))
+        if not pid or not settings.get("enabled", True):
+            return
+        for page in api.get_tasks(project_id=pid):
+            for t in page:
+                desc = (getattr(t, "description", "") or "").rstrip()
+                if not desc.endswith(PLAN_MARK):
+                    continue
+                if _due(t) == day and title not in t.content:
+                    rest = t.content.startswith("Rest")
+                    api.update_task(t.id, content=(title if rest else f"{title} + {t.content}")[:480],
+                                    description=f"{title}: planned for {origin:%A}, done on {day:%A}.\n\n{desc}"
+                                    if len(desc) < 3800 else desc)
+                elif _due(t) == origin and title in t.content:
+                    left = t.content.replace(title, "", 1).replace(" +  + ", " + ").strip(" +")
+                    # nothing else that day: a rest day, keeping the footer the coach reads back
+                    foot = [p for p in desc.split("\n\n")[-2:] if p == PLAN_MARK or "Checked " in p or "Planned the evening" in p]
+                    api.update_task(t.id, content=left or "Rest", description=desc if left else
+                                    "\n\n".join([f"You did {title} on {day:%A}."] + foot))
+    except Exception as e:  # noqa: BLE001
+        log.warning("Couldn't move “%s” in Todoist: %s", title, e)
+
+
 def sync_plan(cfg: dict, days: list[tuple], api=None, footer: str = "") -> int:
     """Your coming days as Todoist tasks, so the week is easy to see: one task per
     day ("Quality · Rolling 400s, 8 km"), due that day, in the `plan_project`

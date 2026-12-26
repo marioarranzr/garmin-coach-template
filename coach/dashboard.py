@@ -176,7 +176,8 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
         gone = {a["followed"] for a in acts if a.get("moved_from") == day.isoformat() and a["date"] != day.isoformat()}
         entries = [e for e in entries if e["session"]["title"] not in gone]
         moved = [a["followed"] for a in done if a.get("moved_from")]
-        planned = moved + [e["session"]["title"] for e in entries]
+        entries_left = [e for e in entries if e["session"]["title"] not in moved]      # moved in Garmin too: once is enough
+        planned = moved + [e["session"]["title"] for e in entries_left]
         if not planned and races and day in races:
             planned = [f"RACE: {races[day]}"]          # the race isn't a workout on the watch, but it is the day's plan
         if races and day in races and not entries:      # the race itself: a run covering ≥ 85 % of its distance counts as it

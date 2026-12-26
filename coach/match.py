@@ -55,8 +55,12 @@ def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = 
         if not entries:
             continue
         today_acts = [a for a in acts if a["date"] == day.isoformat() and not a.get("followed")]
+        moved_here = [a["followed"] for a in acts if a["date"] == day.isoformat() and a.get("moved_from")]
         for e in entries:
             plan = e["session"]
+            if plan["title"] in moved_here:              # already put on the day you did it (moves.sync)
+                moved_here.remove(plan["title"])
+                continue
             best = max(((similarity(plan, a), i) for i, a in enumerate(today_acts)), default=(0, -1))
             if best[1] >= 0 and best[0] > 0 and not today_acts[best[1]].get("plan_score"):
                 today_acts[best[1]]["plan_score"] = best[0]          # for "52 % of the plan" on the Week tab
@@ -81,7 +85,10 @@ def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = 
                 a["plan_hard"] = True
             n += 1
         else:                                          # done a day EARLY: yesterday's activity is tomorrow's planned one
-            earlier = [a for a in acts if a["date"] == (day - dt.timedelta(days=1)).isoformat() and not a.get("followed")]
+            # …only while it's a draft: a plan already made or checked took the day before into account
+            made = (e.get("meta") or {}).get("at") or (e.get("meta") or {}).get("eve")
+            earlier = [] if made else [
+                a for a in acts if a["date"] == (day - dt.timedelta(days=1)).isoformat() and not a.get("followed")]
             best = max(((similarity(plan, a), i) for i, a in enumerate(earlier)), default=(0, -1))
             if best[1] >= 0 and best[0] >= threshold:
                 a = earlier[best[1]]

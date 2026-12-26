@@ -650,8 +650,9 @@ class FakeTodoist:
         if "labels" in kw:
             self.labels[task_id] = kw["labels"]
         for t in getattr(self, "plan", []):
-            if t.id == task_id and "description" in kw:
-                t.description = kw["description"]
+            if t.id == task_id:
+                for k in ("description", "content"):
+                    setattr(t, k, kw.get(k, getattr(t, k)))
         return True
 
     def _items(self):
@@ -3086,6 +3087,52 @@ def test_tomorrows_draft_done_today_counts_and_is_remembered():
     moves = {}
     assert M.tag_followed([run], Cal(), [sat - dt.timedelta(days=1), sat], moves=moves) == 1
     assert run["followed"] == "Long run 9 km" and run["done_early"] and "2026-12-26|run" in moves
+
+
+def test_a_session_done_early_or_late_moves_in_garmin_and_todoist():
+    from coach.calendar import Calendar
+    sat, sun = dt.date(2026, 10, 17), dt.date(2026, 10, 18)
+    with fresh():
+        todo = FakeTodoist([])
+        todo.day = sat
+        plan = lambda day: next(t for t in todo.plan if t.due_date == day and t.id not in todo.completed).content
+        engine.run_day(FakeGarmin(sat), _with_preview(), sat, notes_api=todo, now=dt.datetime(2026, 10, 17, 8), wait_for_sleep=True)
+        long_run = next(e["session"] for e in Calendar(FakeGarmin(sat), _with_preview()).plan(sun, draft=True)
+                        if e["session"]["kind"] == "run_long")
+        saturday = plan(sat)
+        assert long_run["title"] in plan(sun)
+        run = act("2026-10-17", "running", long_run["distance_km"], long_run["distance_km"] * 6)
+        for hour in (15, 18):                                # moved once, and still right on the next run
+            g = FakeGarmin(sat, today_acts=[run])
+            res = engine.run_day(g, _with_preview(), sat, notes_api=todo, now=dt.datetime(2026, 10, 17, hour), wait_for_sleep=True)
+            assert res["status"] == "done"                   # what was left for today didn't change
+            cal = Calendar(FakeGarmin(sat), _with_preview())
+            assert [e["session"]["title"] for e in cal.plan(sat)].count(long_run["title"]) == 1
+            assert not any(e["session"]["title"] == long_run["title"] for e in cal.plan(sun, draft=True) + cal.plan(sun))
+            assert plan(sat) == f"{long_run['title']} + {saturday}" and long_run["title"] not in plan(sun)
+        # a day late: Saturday's ride, done on Sunday
+        with_ride = [e["session"] for e in cal.plan(sat) if e["session"]["sport"] == "bike"]
+        if with_ride:
+            ride = act("2026-10-18", "road_biking", 30, with_ride[0]["duration_min"])
+            g = FakeGarmin(sun, today_acts=[ride])
+            g.acts.append(run)
+            engine.run_day(g, _with_preview(), sun, notes_api=todo, now=dt.datetime(2026, 10, 18, 15), wait_for_sleep=True)
+            cal = Calendar(FakeGarmin(sun), _with_preview())
+            assert with_ride[0]["title"] in [e["session"]["title"] for e in cal.plan(sun)]
+            assert with_ride[0]["title"] not in [e["session"]["title"] for e in cal.plan(sat)]
+
+
+def test_yesterdays_extra_run_doesnt_take_todays_session_away():
+    from coach import match as M
+    from coach.calendar import session_from
+    d = dt.date(2026, 10, 18)
+    class Cal:
+        def plan(self, day, draft=False):
+            return [{"session": session_from("Easy run 7 km", {"min": 42}), "meta": {"at": "08:03"}}] if day == d and not draft else []
+    run = {"date": "2026-10-17", "sport": "run", "duration_min": 42, "distance_km": 7.0}
+    moves = {}
+    M.tag_followed([run], Cal(), [d - dt.timedelta(days=1), d], moves=moves)
+    assert not run.get("followed") and not moves
 
 
 def test_a_session_done_on_another_day_is_shown_on_the_day_you_did_it():

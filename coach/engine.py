@@ -220,6 +220,13 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     Everything it knows about earlier runs comes from your Garmin calendar."""
     now = now or dt.datetime.now()
     deadline = sleep_deadline(cfg)
+    if upload:          # a session done a day early or late goes to the day you did it, in Garmin and Todoist
+        from . import moves as moved_sessions
+        try:
+            for title in moved_sessions.sync(api, cfg, ROOT, now, notes_api, strava_http):
+                log.warning("Moved “%s” to the day you did it.", title)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Couldn't move a session to the day you did it: %s", e)
     calendar = Calendar(api, cfg)
     today_cal = calendar.day(d) or coach_plan_for(api, cfg, d, notes_api)       # a rest day lives in Todoist
     checked = bool(today_cal) and all(e["meta"].get("at") and not e["meta"].get("eve") for e in today_cal)
@@ -544,6 +551,8 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     # what you've already done today, shown as ✓ next to what's left
     # the plan shows what you were meant to train today, as planned (what you did is in Garmin)
     done_today_titles = [e["session"]["title"] for e in kept]
+    # in the plan and the notification, a day whose session is done isn't "Long run 9 km + Rest"
+    shown = [s for s in final if s.kind != "rest"] if done_today_titles else final
 
     # ── the days ahead, as drafts in your Garmin calendar (replaced each morning) ──
     # always a week ahead from today: in the evening, tomorrow is real and the rest are drafts
@@ -596,7 +605,7 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
 
     # the coming days as tasks in Todoist, to see the week at a glance
     if upload:
-        coach["plan_tasks"] = sync_plan(cfg, [(d, final, why, done_today_titles)] + [(day, sess, (wn or [""])[0])
+        coach["plan_tasks"] = sync_plan(cfg, [(d, shown, why, done_today_titles)] + [(day, sess, (wn or [""])[0])
                                                                  for day, _, sess, wn in ahead], api=notes_api,
                                        # when it was planned/checked (rest days have no workout to say so)
                                        footer=footer(phase.describe(), now, sleep_ready, evening, seen_today, asked))
@@ -623,7 +632,7 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
         label = "Changed" if any(e["meta"].get("eve") for e in today_cal) else "Updated"
     else:   # the morning check keeps last night's plan: no need to buzz your wrist (manual runs still do)
         label = None if wait_for_sleep else "Today"
-    coach["notified"] = bool(upload and label and send(*message(final, why, coach.get("coach_note", ""), r, label,
+    coach["notified"] = bool(upload and label and send(*message(shown, why, coach.get("coach_note", ""), r, label,
                                                                ahead,
                                                                done=done_today_titles,
                                                                notes_line=_notes_line(coach.get("schedule") or {}),

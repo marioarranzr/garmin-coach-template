@@ -205,6 +205,10 @@ def main(argv=None):
         out_dir = Path(a.output)
         out_dir.mkdir(parents=True, exist_ok=True)
         data = build_data(api, cfg)
+        for w in data.get("strength") or []:        # in the run's log: what the Strength tab shows
+            if not w["is_past"]:
+                print(f"Strength tab · {w['weekday']} · {w['title']}: " + ", ".join(
+                    i["name"] + ("" if i["img"] else " (no picture)") for b in w["blocks"] for i in b["items"]))
         try:
             data["insights"] = collect(api, cfg, dt.date.fromisoformat(data["today"]), Path(__file__).resolve().parent.parent)
         except Exception as e:  # noqa: BLE001 — the plan pages must still be published

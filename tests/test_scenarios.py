@@ -771,7 +771,7 @@ def test_ai_coach_can_choose_rest_from_your_note():
     assert "Decided by the AI coach" in rep and "“knee hurts a bit” (07:40)" in rep and "Taken into account" in rep
     sent = json.loads(claude.requests[0]["messages"][0]["content"].split("\n", 1)[1])
     assert sent["athlete_notes_today"][0]["text"] == "knee hurts a bit"
-    assert sent["rule_proposal_today"] and sent["activities_last_6_weeks"] and sent["weekly_summary"]
+    assert sent["rule_proposal_today"] and sent["activities_last_3_weeks"] and sent["weekly_summary"]
     # a rest day is no workout on the watch: it's in the Todoist plan, which marks it as planned
     assert not api.uploaded
     task = next(t for t in res["todo"].plan if t.due_date == dt.date(2026, 10, 18))
@@ -1513,7 +1513,7 @@ def test_swims_build_up_from_what_you_actually_swam():
     sw = next(s for s in res["final"] if s.sport == "swim")
     assert sw.distance_km <= 0.6 and "Build-up swim" in sw.title and "×100" in sw.detail
     sent = json.loads(claude.requests[0]["messages"][0]["content"].split("\n", 1)[1])
-    done = next(a for a in sent["activities_last_6_weeks"] if a["sport"] == "swim" and a["date"] == "2026-10-14")
+    done = next(a for a in sent["activities_last_3_weeks"] if a["sport"] == "swim" and a["date"] == "2026-10-14")
     assert done["swum_m"] == 500 and done["stops"] == 2 and sent["swim_capacity"]["cap_m"] == 600
     from coach.readiness import compliance
     c = compliance([{"title": "Technique swim 1300 m", "sport": "swim", "kind": "swim_technique", "intensity": "easy",

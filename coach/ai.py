@@ -122,7 +122,7 @@ notes (an Achilles, a calf…) a very short jog is the athlete TESTING it: don't
 or as nothing. Look in "notes_history" for the reason, say in "coach_note" that you understood it as a test, \
 and be cautious the next days: easy and short, no hard efforts, no run the next day unless they say it felt fine.
 - "notes_history" holds the athlete's notes from the last 6 weeks, each with what they trained that day \
-and the day before, their readiness and what the coach had planned. "activities_last_6_weeks" and \
+and the day before, their readiness and what the coach had planned. "activities_last_3_weeks" and \
 "weekly_summary" show the training trend over the same weeks. Use them to learn how this athlete responds (which loads leave \
 them heavy or sore, what they recover well from) and to spot recurring niggles. It describes the \
 past, not how they feel today; never list those notes in "notes_used".
@@ -245,7 +245,7 @@ def build_context(d, phase: Phase, wt: dict, wellness: dict, r: dict, ctx: dict,
     recent = [{k: a.get(k) for k in ("date", "sport", "name", "distance_km", "duration_min", "avg_hr",
                                      "aerobic_te", "anaerobic_te", "swum_m", "longest_m", "stops", "rest_s",
                                      "intervals", "avg_power", "source") if a.get(k) is not None}
-              for a in acts if a["date"] < d.isoformat()]
+              for a in acts if (d - dt.timedelta(days=21)).isoformat() <= a["date"] < d.isoformat()]     # older weeks: weekly_summary
     return {
         "planning": planning,
         "today": d.isoformat(), "weekday": d.strftime("%A"),
@@ -272,7 +272,7 @@ def build_context(d, phase: Phase, wt: dict, wellness: dict, r: dict, ctx: dict,
         "done_today_so_far": ctx.get("today_acts"),
         "short_runs_last_10_days": [{"date": a["date"], "km": a["distance_km"], "minutes": a["duration_min"]}
                                     for a in acts if a.get("short_run") and a["date"] >= (d - dt.timedelta(days=10)).isoformat()],
-        "activities_last_6_weeks": recent,
+        "activities_last_3_weeks": recent,
         "weekly_summary": weekly_summary(acts, d),
         "originally_planned_today": [_session_json(s) for s in planned],
         "rule_proposal_today": [_session_json(s) for s in proposal],
@@ -348,13 +348,26 @@ def apply_limits(raw: list[dict], proposal: list[Session], phase: Phase, wk: int
     return spare_shoulders(out or [make_rest("Your coach chose rest today.")], phase, wk), limited
 
 
+def _compact(x):
+    """What the AI reads costs money: no long decimals ("3.9000000953674316") and no spaces."""
+    if isinstance(x, float):
+        return round(x, 2)
+    if isinstance(x, dict):
+        return {k: _compact(v) for k, v in x.items()}
+    return [_compact(v) for v in x] if isinstance(x, (list, tuple)) else x
+
+
+def _data(context: dict) -> str:
+    return "Today's data (JSON):\n" + json.dumps(_compact(context), default=str, ensure_ascii=False, separators=(",", ":"))
+
+
 def _ask_openai(client, model: str, context: dict, system: str = SYSTEM, schema: dict = SCHEMA,
                 name: str = "coach_decision") -> str:
     resp = client.chat.completions.create(
         model=model,
         max_completion_tokens=12000,
         messages=[{"role": "system", "content": system},
-                  {"role": "user", "content": "Today's data (JSON):\n" + json.dumps(context, default=str)}],
+                  {"role": "user", "content": _data(context)}],
         response_format={"type": "json_schema",
                          "json_schema": {"name": name, "schema": schema, "strict": True}},
     )
@@ -373,7 +386,7 @@ def _ask_anthropic(client, model: str, context: dict, system: str = SYSTEM, sche
         model=model,
         max_tokens=16000,          # the model's thinking counts too: a low limit cuts the answer short
         system=system,
-        messages=[{"role": "user", "content": "Today's data (JSON):\n" + json.dumps(context, default=str)}],
+        messages=[{"role": "user", "content": _data(context)}],
         output_config={"format": {"type": "json_schema", "schema": schema}},
     )
     u = getattr(resp, "usage", None)

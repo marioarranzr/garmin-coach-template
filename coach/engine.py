@@ -675,7 +675,7 @@ def notes_history(entries: list[dict], calendar: Calendar, acts: list[dict], d: 
     trained around it (Garmin activities) and what the coach had planned (Garmin calendar)."""
     def trained(day: str) -> list[str]:
         return [f"{a['sport']} {a['distance_km']:g} km, {a['duration_min']:.0f}'"
-                + (f", TE {a['aerobic_te']}" if a.get("aerobic_te") else "")
+                + (f", TE {a['aerobic_te']:.1f}" if a.get("aerobic_te") else "")
                 for a in acts if a["date"] == day]
 
     out = []

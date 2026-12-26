@@ -317,7 +317,8 @@ def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
     except Exception as e:  # noqa: BLE001
         log.warning("Couldn't compare your activities with the plan: %s", e)
     learned = {s: day for s in ("run", "bike") if (day := learn_long_day(acts, today, s))}
-    cfg = dict(cfg, _learned_days=learned)
+    from . import thresholds
+    cfg = thresholds.apply(dict(cfg, _learned_days=learned), Path(__file__).resolve().parent.parent, today)
     wt = compute_week_target(acts, today, cfg)
     phase = phase_for(today, cfg)
     P.set_current(P.estimate(cfg, G.fetch_race_predictions(api), wt.get("chronic_km")))

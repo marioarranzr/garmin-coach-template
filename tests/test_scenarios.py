@@ -3045,6 +3045,45 @@ def test_triathlon_estimate_scales_each_leg_by_that_sports_form():
     t2 = I.tri_estimate(last, "tri_sprint", [], [], dt.date(2026, 12, 25), None, None)
     assert all(x["est"] == x["last"] for x in t2["legs"]) and not t2["legs"][0]["known"]
 
+
+def test_thresholds_follow_recent_training():
+    import tempfile
+    from coach import thresholds as TH, paces as PC, planner as PL
+    d = dt.date(2026, 12, 26)
+    cfg = {"athlete": {"ftp_w": 265, "easy_pace_min_per_km": 5.3}}
+
+    def ride(day, p20=None, p60=None, **k):
+        return dict({"date": day, "sport": "bike", "duration_min": 90, "power_20min": p20, "power_60min": p60}, **k)
+    acts = [ride("2026-05-16", 283, 261), ride("2026-08-23", 259, 231), ride("2026-10-10", 253, 235)]
+    f = TH.ftp(acts, d, 265)
+    assert 240 <= f["value"] <= 250 and f["date"] == "2026-05-16" and "lowered" in f["basis"]      # a faded spring peak
+    assert TH.ftp(acts + [ride("2026-12-20", 290)], d, 265)["value"] == 276                         # a new test counts in full
+    assert TH.ftp(acts + [ride("2026-12-20", 550)], d, 265)["value"] == f["value"]                   # a glitch doesn't
+    indoor = [{"date": "2026-12-20", "sport": "bike", "duration_min": 30, "avg_power": 270}]        # only its average is known
+    assert TH.ftp(acts + indoor, d, 265)["value"] == 256
+    assert TH.ftp([ride("2026-12-20", 120)], d, 265)["value"] == 199 and TH.ftp([], d, 265) is None  # easy riding only
+    race = {"date": "2026-12-13", "sport": "run", "distance_km": 8.33, "duration_min": 38.98, "name": "Zürcher Silvesterlauf"}
+    swim = {"date": "2026-11-16", "sport": "swim", "distance_km": 0.9, "duration_min": 20, "moving_min": 17.1}
+    with tempfile.TemporaryDirectory() as tmp:
+        assert TH.apply(cfg, Path(tmp), d)["athlete"]["ftp_w"] == 265                                # nothing saved yet
+        t = TH.update(cfg, Path(tmp), acts + [race, swim], d)
+        assert t["swim"]["value"] == 114 and "Silvesterlauf" in t["run5k"]["basis"]
+        new = TH.apply(cfg, Path(tmp), d)
+        assert new["athlete"]["ftp_w"] == f["value"] and cfg["athlete"]["ftp_w"] == 265
+        assert TH.update(new, Path(tmp), acts + [race, swim], d) == t                               # doesn't feed on itself
+        # the race holds back an optimistic prediction, and never makes the paces faster
+        fast, slow = {"5k": 1200, "10k": 2500, "hm": 5500}, {"5k": 1370, "10k": 2870, "hm": 6350}
+        assert PC.estimate(new, fast)["5k"] > PC.estimate(cfg, fast)["5k"]
+        assert PC.estimate(new, slow)["5k"] == PC.estimate(cfg, slow)["5k"]
+        assert TH.apply(cfg, Path(tmp), d + dt.timedelta(days=60))["athlete"]["race_5k_s"] is None  # too old
+        assert TH.apply({"athlete": {}}, Path(tmp), d)["athlete"].get("ftp_w") is None              # no FTP configured
+        off = {"athlete": {"ftp_w": 265, "auto_thresholds": False}}
+        assert TH.apply(off, Path(tmp), d) is off
+        PL.set_ftp(new)
+        s = PL._make_swim("swim_css", PL.phase_for(d, CFG))
+        assert "1:54 /100 m" in s.detail
+        PL.set_ftp({})
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):

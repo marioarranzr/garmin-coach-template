@@ -15,6 +15,7 @@ from . import body as B
 from . import garmin_api as G
 from . import load as L
 from . import strava as S
+from . import thresholds as TH
 from . import withings as WI
 
 log = logging.getLogger(__name__)
@@ -586,6 +587,8 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
     start = today - dt.timedelta(weeks=ACT_WEEKS)
     acts = G.fetch_activities(api, start, today)
     acts = S.merge(acts, S.fetch(start, today))[0]
+    thresholds = TH.update(cfg, root, acts, today)
+    cfg = TH.apply(cfg, root, today)
     health = health_history(api, root, today)
     if WI.configured():
         rows = B.read(root)
@@ -640,6 +643,7 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
         "fitness": fitness,
         "days": days,
         "goals": goals_now,
+        "thresholds": dict(thresholds, ftp_used=(cfg.get("athlete") or {}).get("ftp_w")),
         "efficiency": effs,
         "vo2max": vo2,
         "predicted_hm": [(d, p["hm"]) for d, p in preds if p.get("hm")],

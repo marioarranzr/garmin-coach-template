@@ -8,6 +8,7 @@ athlete:
   sports: tri          # run | run_bike | tri | bike
   # Approximate easy pace (min/km). Only used to estimate workout duration
   # in Garmin; intensity targets are heart-rate zones.
+  # auto_thresholds: false   # keep ftp_w fixed; by default the FTP, run and swim thresholds follow your training
   easy_pace_min_per_km: 5.3
   # Pool length for swim workouts on the watch (it counts lengths).
   pool_length_m: 25

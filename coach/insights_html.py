@@ -264,6 +264,25 @@ def coach_card(ins: dict) -> str:
             f'<div class="ch cv">{body}</div>')
 
 
+def thresholds_card(ins: dict) -> str:
+    """The numbers the coach trains you with, and the effort each one comes from."""
+    t = ins.get("thresholds") or {}
+    rows = []
+    if t.get("ftp") and t.get("ftp_used"):
+        rows.append(("Bike FTP", f"{t['ftp']['value']} W", t["ftp"]))
+    if t.get("run5k"):
+        s = t["run5k"]["value"]
+        rows.append(("Run, fresh 5 km", f"{clock(s)} ({clock(s / 5)} /km)", t["run5k"]))
+    if t.get("swim"):
+        rows.append(("Swim threshold", f"{clock(t['swim']['value'])} /100 m", t["swim"]))
+    if not rows:
+        return ""
+    body = "".join(f'<tr><td>{_e(n)}</td><td><strong>{_e(v)}</strong><div class="muted">{_e(x["basis"])} · {_day(x["date"])}'
+                   '</div></td></tr>' for n, v, x in rows)
+    return ('<h2 class="sh">Your thresholds <span class="sh-note">estimated from your training; they set the watts and '
+            f'paces of your sessions</span></h2><div class="ch"><table class="sg">{body}</table></div>')
+
+
 def goals_tab(ins: dict, private: bool = True) -> str:
     out = []
     for g in ins["goals"]:
@@ -302,9 +321,10 @@ def goals_tab(ins: dict, private: bool = True) -> str:
             strip += ('<div class="ch" style="margin-bottom:10px"><table class="sg tri"><tr class="muted"><td></td><td>Today</td>'
                       f'<td>Last time</td><td></td><td>Based on</td></tr>{legs}</table></div>')
         out.append(head + strip + f'<div class="ch"><table class="sg">{rows}</table></div>')
+    out.append(thresholds_card(ins))
     if private:
         out.append(coach_card(ins))
-    if not out:
+    if not any(out):
         return '<p class="empty-note">No A race ahead: add one in config.yaml.</p>'
     out.append('<p class="empty-note" style="margin-top:14px">These are signals, not a score. The half marathon volume figure '
                'comes from an observational study of recreational runners (Fokkema 2020); the ones marked "rule of thumb" '

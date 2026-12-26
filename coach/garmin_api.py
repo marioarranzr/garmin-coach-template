@@ -177,6 +177,10 @@ def normalize_activity(a: dict) -> dict:
         "pool_length_m": _pool_length_m(a),
         # for the dashboard only (the coach's load model doesn't read these)
         "power_w": a.get("avgPower"),
+        # best 20 and 60 minutes of a ride, and time actually swimming (for thresholds.py)
+        "power_20min": a.get("max20MinPower") or a.get("maxAvgPower_1200"),
+        "power_60min": a.get("maxAvgPower_3600"),
+        "moving_min": round(a["movingDuration"] / 60, 2) if a.get("movingDuration") else None,
         "vo2max": a.get("vO2MaxValue"),
         "race": ((a.get("eventType") or {}).get("typeKey") or "").lower() == "race",
         "te_label": a.get("trainingEffectLabel"),

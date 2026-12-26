@@ -248,6 +248,8 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
                f"Trying again next hour; planning anyway at {deadline:%H:%M} at the latest.")
         return {"status": "waiting", "report": msg + "\n"}
 
+    from . import thresholds                # your current FTP, race effort and swim pace instead of the fixed ones
+    cfg = thresholds.apply(cfg, ROOT, d)
     since = history_start(d)                 # one window for every look back (see planner.LOOKBACK_WEEKS)
     acts = G.fetch_activities(api, since, d)
     G.add_swim_details(api, acts, d - dt.timedelta(days=28))     # swim intervals and rests

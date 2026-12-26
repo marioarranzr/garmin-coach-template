@@ -67,6 +67,15 @@ def estimate(cfg: dict, predictions: dict | None, chronic_km: float | None = Non
         for k in ("5k", "10k", "thr", "hm", "mp"):
             p[k] *= 1.03
         p["source"] += ", 3 % easier while your running volume is low"
+    race = (cfg.get("athlete") or {}).get("race_5k_s")       # a recent race or hard run, as a 5 km time (thresholds.py)
+    if race:
+        real = from_predictions(race, None, None, None, easy_s)
+        slower = [k for k in ("5k", "10k", "thr", "hm", "mp") if real[k] > p[k]]
+        for k in slower:                                     # never faster than what you really ran
+            p[k] = real[k]
+        if slower:
+            p["pred_5k"] = p["5k"] * 5
+            p["source"] += ", held back to your last race or hard run"
     return p
 
 

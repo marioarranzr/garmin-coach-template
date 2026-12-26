@@ -676,11 +676,13 @@ BIKE_QUALITY = {
 
 
 _ftp: dict = {"w": None}
+_css: dict = {"s": None}          # swim threshold pace (s/100 m), from recent swims (thresholds.py)
 
 
 def set_ftp(cfg: dict) -> None:
     v = (cfg.get("athlete") or {}).get("ftp_w")
     _ftp["w"] = float(v) if v else None
+    _css["s"] = (cfg.get("athlete") or {}).get("swim_pace_s")
 
 
 def watt_range(zone: int) -> tuple[int, int] | None:
@@ -829,8 +831,10 @@ def _make_swim(kind: str, phase: Phase, short: bool = False) -> Session:
         steps = [swim(400, "warmup", "easy, mixed strokes"), repeat(n, [swim(100, "interval", "strong and even"), rest(15)]),
                  swim(200, "cooldown", "easy")]
         dist = 600 + n * 100
+        s = _css["s"]
+        at = f"threshold pace (about {int(s) // 60}:{int(s) % 60:02d} /100 m, " if s else "threshold pace ("
         return Session(kind, "swim", f"Swim {n}×100 hard", "hard", dist / 1000, None,
-                       f"400 warm-up, {n}×100 at threshold pace (15\" rest), 200 easy.", steps)
+                       f"400 warm-up, {n}×100 at {at}15\" rest), 200 easy.", steps)
     if kind == "swim_endurance" and not short:
         n = 5 if tri else 4
         if phase.race and phase.race.legs and phase.race.legs[0] >= 1.9:

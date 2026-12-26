@@ -59,6 +59,7 @@ and ntfy (notifications). Runs on GitHub Actions (`.github/workflows/coach.yml`)
   workout list, refreshed on every plan, so there's always one more than planned.
 - Bike sessions give watts per zone from `athlete.ftp_w` (Strava's Coggan zones): power is the
   step target, the heart-rate zone the second target (no FTP: heart rate only).
+- Thresholds (`coach/thresholds.py`, no AI, `athlete.auto_thresholds: false` turns it off): the dashboard run saves FTP (best of 95 % of 20' / full 60' power over 9 months, fading 1.5 %/month after 6 weeks, within 75-120 % of `ftp_w`), the last race or hard run (6 weeks; caps Garmin's predicted paces, never speeds them up) and swim pace (12 weeks) in `data/coach_log/thresholds.json`; `apply` puts them in the config for every run. Shown on Goals.
 - An activity whose type was changed in Strava (e.g. a paddleboard session the watch saved as a swim) takes Strava's type (`strava.merge`), so it no longer counts as that sport.
 - Followed without "Follow workout" (Strava, or Garmin without the workout): `coach/match.py` counts an
   activity as the day's planned session when sport and duration/distance match ≥85 % (hard session → counts as

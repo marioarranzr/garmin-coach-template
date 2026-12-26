@@ -1443,8 +1443,8 @@ function updateData(btn){
       setTimeout(function wait(k){
         runs().then(function(rs2){
           var run=rs2.find(function(w){return w.created_at>=t0;});
-          if(run)watch(run.id,0); else if(k<10)setTimeout(function(){wait(k+1);},3000); else fail("Couldn't find the run");
-        }).catch(function(){fail("No connection");});
+          if(run)watch(run.id,0); else if(k<40)setTimeout(function(){wait(k+1);},3000); else fail("Started: reload in a minute");
+        }).catch(function(){if(k<40)setTimeout(function(){wait(k+1);},3000); else fail("No connection");});
       },3000,0);
     });
   }).catch(function(e){fail(e==="token"?"Token not valid: click again":"No connection");});

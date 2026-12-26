@@ -17,8 +17,9 @@ _PAGE = """<!doctype html>
 <meta name="apple-mobile-web-app-title" content="Coach"><title>Garmin Coach</title>
 <style>body{background:#070d14;color:#ddeaf8;font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0}
 form{display:grid;gap:12px;width:min(280px,86vw)}input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #18293c;background:#0d1820;color:inherit}
-button{background:#4d8ef0;border:0;color:#fff}label{font-size:.85rem;color:#8aa0b8}#msg{color:#ff7b6b;font-size:.85rem;min-height:1.2em}</style></head>
-<body><form id="f"><strong>Garmin Coach</strong>
+button{background:#4d8ef0;border:0;color:#fff}label{font-size:.85rem;color:#8aa0b8}#msg{color:#ff7b6b;font-size:.85rem;min-height:1.2em}#wait{color:#8aa0b8}[hidden]{display:none!important}</style></head>
+<body><div id="wait" hidden>Opening…</div>
+<form id="f"><strong>Garmin Coach</strong>
 <input id="p" type="password" autocomplete="current-password" placeholder="Password" required>
 <label><input id="r" type="checkbox" checked> Remember on this device</label>
 <button>Open</button><div id="msg"></div></form>
@@ -41,7 +42,11 @@ button{background:#4d8ef0;border:0;color:#fff}label{font-size:.85rem;color:#8aa0
       .catch(function(){document.getElementById("msg").textContent="Wrong password";});
   });
   var saved=null;try{saved=localStorage.getItem(KEY);}catch(x){}
-  if(saved)open_(saved).then(show).catch(function(){try{localStorage.removeItem(KEY);}catch(x){}});
+  var form=document.getElementById("f"), wait=document.getElementById("wait");
+  if(saved){                       // remembered: don't flash the form while the page is decrypted
+    form.hidden=true; wait.hidden=false;
+    open_(saved).then(show).catch(function(){try{localStorage.removeItem(KEY);}catch(x){} wait.hidden=true; form.hidden=false;});
+  }
 })();
 </script></body></html>"""
 

@@ -233,7 +233,8 @@ def today_tab(ins: dict, private: bool, session_html: str) -> str:
     tiles.append(_tile("Leg fatigue", legs["level"].title(), "last 3 days against your usual"))
     locked = "" if private else ('<p class="empty-note">Sleep, HRV, heart rate and body data are hidden: this page has no '
                                  'password yet (add the DASHBOARD_PASSWORD secret).</p>')
-    return (f'<div class="strip four">{"".join(tiles)}</div>{locked}<h2 class="sh">Today\'s session</h2>{session_html}'
+    return (f'<h2 class="sh" style="margin-top:4px">Today\'s session</h2>{session_html}'
+            f'<div class="strip four" style="padding-top:12px">{"".join(tiles)}</div>{locked}'
             + changes_html(dict(ins, changes=[c for c in ins.get("changes") or [] if private or c["label"] not in PRIVATE])))
 
 

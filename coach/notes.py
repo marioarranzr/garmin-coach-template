@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import os
+import re
 
 log = logging.getLogger(__name__)
 TOKEN_ENV = "TODOIST_API_TOKEN"
@@ -44,7 +45,11 @@ def _note(t, now: dt.datetime, done: bool) -> dict | None:
         return None
     text = (t.content or "").strip()
     if getattr(t, "description", None):
-        text += " — " + t.description.strip()
+        desc = t.description.strip()
+        # dictation apps cut the title ("…") and repeat the whole note below it: keep the whole one, once
+        start = re.sub(r"(?:\.\.\.|…)$", "", text).strip()[:40]
+        at = desc.find(start) if len(start) >= 15 else -1
+        text = desc[at:] if at >= 0 else text + " — " + desc
     when = created.strftime("%H:%M") if created.date() == now.date() else created.strftime("%a %H:%M")
     due = getattr(t, "due", None)
     return {"id": str(t.id), "time": when, "created": created.isoformat(timespec="minutes"),

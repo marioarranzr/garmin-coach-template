@@ -211,9 +211,8 @@ def drafts(d: dt.date, cfg: dict, acts: list[dict], today: list[Session], days: 
     for i in range(1, days + 1):
         day = d + dt.timedelta(days=i)
         # same week: today's target; a later week: counting the drafted days as done
-        wt = compute_week_target([a for a in done if a["date"] < monday_of(day).isoformat()]
-                                 if monday_of(day) > monday_of(d) else [a for a in acts if a["date"] < d.isoformat()],
-                                 day, cfg)
+        # what's drafted before that day counts as done, or the days ahead would look like a break from running
+        wt = compute_week_target([a for a in done if a["date"] < day.isoformat()], day, cfg)
         phase, sess = plan_day(day, cfg, wt)
         notes: list[str] = []
         if not any(s.kind == "race" for s in sess):

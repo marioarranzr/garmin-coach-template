@@ -23,12 +23,14 @@ import re as _re
 from .planner import Phase, Session
 
 _loads: dict = {}
+_no_impact = [False]          # sore tendon (athlete.easy_runs_only): no jumps, calf raises without weight
 DEFAULT_LOADS = {"front_squat": 30, "hip_thrust": 30, "dumbbell": 10, "row": 20, "max_bar_kg": 48}
 
 
 def set_loads(cfg: dict) -> None:
     _loads.clear()
     _loads.update(DEFAULT_LOADS | ((cfg.get("strength") or {}).get("loads") or {}))
+    _no_impact[0] = bool((cfg.get("athlete") or {}).get("easy_runs_only"))
     _language[0] = str((cfg.get("strength") or {}).get("language") or "en").lower()[:2]
     if (cfg.get("strength") or {}).get("max_bar_kg"):
         _loads["max_bar_kg"] = cfg["strength"]["max_bar_kg"]
@@ -263,7 +265,7 @@ def how(name: str) -> str:
 SIDE = {"Side plank": "side", "Standing side bend": "hand"}
 # both sides, alternating within one set: what the total counts
 ALTERNATE = {"Single-arm snatch": "{n} reps, alternating hands (switch at the floor)",
-             "Dead bug": "{n} reps, alternating sides", "Glute bridge march": "{n} reps, alternating legs",
+             "Dead bug": "{n} reps, alternating sides", "Bicycle crunch": "{n} reps, alternating sides", "Glute bridge march": "{n} reps, alternating legs",
              "Lateral walk": "{n} steps: {r} one way, {r} back"}
 # one leg/hand at a time, in ONE step of 2× the reps (the athlete does one side, then the other, pressing
 # the button once); timed exercises (side plank, leg swings) stay as left and right steps
@@ -355,29 +357,42 @@ def _pick(wk: int, options: list, shift: int = 0):
     return options[(wk + shift) % len(options)]
 
 
-def _strength_blocks(phase: Phase, wk: int) -> tuple[str, list[dict], str]:
-    db = _load("dumbbell", wk)
-    squat, thrust = _load("front_squat", wk), _load("hip_thrust", wk)
+_NO_JUMP_TIP = "Heavier, fewer reps, controlled down; calf raises slow and without weight, stop if the tendon hurts."
+TIP_ES[_NO_JUMP_TIP] = "Más peso y menos repeticiones, baja controlado; gemelos lentos y sin peso, para si duele el tendón."
+
+
+def _jump(step: list[dict], instead: list[dict]) -> list[dict]:
+    return instead if _no_impact[0] else step
+
+
+def _strength_blocks(phase: Phase, wk: int, prog: int | None = None) -> tuple[str, list[dict], str]:
+    """`wk` picks the exercises, `prog` the reps and weights (the same week unless the progression is on hold)."""
+    prog = wk if prog is None else prog
+    db = _load("dumbbell", prog)
+    calf_kg = None if _no_impact[0] else db
+    squat, thrust = _load("front_squat", prog), _load("hip_thrust", prog)
     power = phase.name in ("build", "specific", "peak")
     rounds = 2 if phase.name in ("specific", "peak", "taper", "transition") else 3
     if power:
-        u = _wave(wk)
-        rounds = _rounds(rounds, wk)
+        u = _wave(prog)
+        rounds = _rounds(rounds, prog)
         # power phase: heavier, fewer reps, plyometrics and jumps
         blocks = [
-            _block(rounds, [ex("Front squat", 5, kg=squat + 2), ex("Box jump (50 cm), step down", 5 + u // 2),
-                            ex("Broad jump", 5 + u // 2)], 120),
+            _block(rounds, [ex("Front squat", 5, kg=squat + 2), _jump(ex("Box jump (50 cm), step down", 5 + u // 2), ex("Step-up onto box (50 cm)", 8, kg=db, each_side=True)),
+                            _jump(ex("Broad jump", 5 + u // 2), ex("Glute bridge march", 10, each_side=True))], 120),
             _block(rounds, [ex("Single-leg RDL", 6, kg=db, each_side=True),
-                            ex("Split squat jump", 6, kg=2 * db, each_side=True)], 90),     # split squat jump: a dumbbell in each hand
+                            _jump(ex("Split squat jump", 6, kg=2 * db, each_side=True),
+                                  ex("Hip thrust, shoulders on the box", 8, kg=thrust + 10))], 90),     # split squat jump: a dumbbell in each hand
             _block(rounds, [ex("Bulgarian split squat (rear foot on box)", 6, kg=db, each_side=True),
-                            ex("Lateral bound", 6, each_side=True),
-                            ex("Single-leg calf raise", 12, kg=db, each_side=True)], 75),
-            _block(2, [ex("Pogo hop", 20 + 3 * u), ex("Hanging leg raise", 10 + u),
+                            _jump(ex("Lateral bound", 6, each_side=True), ex("Lateral step-up onto box", 8, kg=db, each_side=True)),
+                            ex("Single-leg calf raise", 12, kg=calf_kg, each_side=True)], 75),
+            _block(2, [_jump(ex("Pogo hop", 20 + 3 * u), ex("Dead bug", 10, each_side=True)), ex("Hanging leg raise", 10 + u),
                        ex("Side plank", secs=40 + 5 * u, each_side=True)], 45),
         ]
-        return "Strength · power", blocks, "Heavier, fewer reps, explosive up and controlled down; jumps fast off the ground."
-    u = _wave(wk)
-    rounds = _rounds(rounds, wk)
+        return "Strength · power", blocks, (_NO_JUMP_TIP if _no_impact[0] else
+                                            "Heavier, fewer reps, explosive up and controlled down; jumps fast off the ground.")
+    u = _wave(prog)
+    rounds = _rounds(rounds, prog)
     squat_ex = _pick(wk, [ex("Front squat", 8 + u, kg=squat), ex("Goblet squat", 12 + u, kg=db),
                           ex("Front squat", 8 + u, kg=squat)], 0)
     up_ex = _pick(wk, [ex("Step-up onto box (50 cm)", 8 + u, kg=db, each_side=True),
@@ -394,32 +409,34 @@ def _strength_blocks(phase: Phase, wk: int) -> tuple[str, list[dict], str]:
                           ex("Bulgarian split squat (rear foot on box)", 8 + u, kg=db, each_side=True)], 0)
     blocks = [
         _block(rounds, [squat_ex, up_ex,
-                        ex("Pogo hop", 15 + 3 * u) if wk % 2 == 0 else ex("Box drop and stick", 6 + u)], 90),
+                        _jump(ex("Pogo hop", 15 + 3 * u) if wk % 2 == 0 else ex("Box drop and stick", 6 + u),
+                              ex("Glute bridge march", 10 + u, each_side=True))], 90),
         _block(rounds, [hinge_ex, thrust_ex], 75),
         _block(rounds, [split_ex,
-                        ex("Single-leg calf raise", 15 + 2 * u, kg=db, each_side=True),
+                        ex("Single-leg calf raise", 15 + 2 * u, kg=calf_kg, each_side=True),
                         ex("Lateral walk", 10 + u, each_side=True) if wk % 2 == 0
                         else ex("Lateral step-up onto box", 8 + u, kg=db, each_side=True)], 60),
         _block(2, [_pick(wk, [ex("Hanging leg raise", 10 + u), ex("Bicycle crunch", 14 + 2 * u, each_side=True),
                               ex("V-up", 10 + u)], 2),
                    ex("Side plank", secs=40 + 5 * u, each_side=True)], 45),
     ]
-    return "Strength · lower body", blocks, _TEMPO[wk % 4]
+    return "Strength · lower body", blocks, _TEMPO[prog % 4]
 
 
 SWIM_DAY_TIP = "Swim day: no shoulders or upper body today, only core and legs, light."
 TIP_ES[SWIM_DAY_TIP] = "Día de natación: hoy sin hombros ni tren superior, solo core y piernas, suave."
 
 
-def _core_blocks(phase: Phase, wk: int, spare_shoulders: bool = False) -> tuple[str, list[dict], str]:
-    db, row = _load("dumbbell", wk), _load("row", wk)
-    rounds = _rounds(2 if phase.name in ("taper", "race_week", "transition") else 3, wk)
-    u = _wave(wk)
+def _core_blocks(phase: Phase, wk: int, spare_shoulders: bool = False, prog: int | None = None) -> tuple[str, list[dict], str]:
+    prog = wk if prog is None else prog
+    db, row = _load("dumbbell", prog), _load("row", prog)
+    rounds = _rounds(2 if phase.name in ("taper", "race_week", "transition") else 3, prog)
+    u = _wave(prog)
     if spare_shoulders:                      # swim day: nothing that loads the shoulders
         blocks = [
             _block(rounds, [ex("Dead bug", 10, each_side=True), ex("Glute bridge march", 10, each_side=True),
                             ex("Seated calf raise", 15, kg=db)], 45),
-            _block(2, [ex("Lateral walk", 10, each_side=True), ex("Single-leg calf raise", 12, kg=db, each_side=True)], 45),
+            _block(2, [ex("Lateral walk", 10, each_side=True), ex("Single-leg calf raise", 12, kg=None if _no_impact[0] else db, each_side=True)], 45),
         ]
         return "Strength & core", blocks, SWIM_DAY_TIP
     pull = _pick(wk, [ex("Pull-up", 5 + u), ex("Chin-up", 5 + u), ex("Pull-up", 5 + u)], 0)
@@ -441,7 +458,7 @@ def _core_blocks(phase: Phase, wk: int, spare_shoulders: bool = False) -> tuple[
                         ex("Glute bridge march", 10 + u, each_side=True)], 45),
         _block(2, [ex("Side plank", secs=40 + 5 * u, each_side=True), tail], 30),
     ]
-    return "Strength & core", blocks, _CORE_TEMPO[wk % 4]
+    return "Strength & core", blocks, _CORE_TEMPO[prog % 4]
 
 
 def _minutes(steps: list[dict]) -> int:
@@ -471,13 +488,15 @@ def spare_shoulders(sessions: list[Session], phase: Phase, wk: int = 0, swam: bo
     return out
 
 
-def make_strength(kind: str, phase: Phase, wk: int = 0, spare_shoulders: bool = False) -> Session:
+def make_strength(kind: str, phase: Phase, wk: int = 0, spare_shoulders: bool = False, hold: bool = False) -> Session:
     """`strength` or `strength_core`. Race week and the days around a race: core only.
+    `hold`: this week's exercises, without the block's rise in reps and weight.
     `spare_shoulders`: core and legs only (swim day)."""
     if kind == "strength" and phase.name in ("race_week", "taper", "transition"):
         kind = "strength_core"
-    title, blocks, tip = (_strength_blocks(phase, wk) if kind == "strength"
-                          else _core_blocks(phase, wk, spare_shoulders))
+    prog = 0 if hold else wk
+    title, blocks, tip = (_strength_blocks(phase, wk, prog) if kind == "strength"
+                          else _core_blocks(phase, wk, spare_shoulders, prog))
     steps = [{"type": "repeat", "iterations": 2, "steps": _warmup(spare_shoulders and kind == "strength_core")}] + blocks
     m = _minutes(steps)
 
@@ -523,6 +542,10 @@ IMAGE = {
     "Hip thrust, shoulders on the box": "Barbell_Hip_Thrust", "Russian twist": "Russian_Twist",
     "Mountain climber": "Mountain_Climbers", "Chin-up": "Chin-Up", "Arnold press": "Arnold_Dumbbell_Press",
     "Single-arm dumbbell row": "One-Arm_Dumbbell_Row", "Reverse lunge": "Dumbbell_Lunges",
+    "Bicycle crunch": "Air_Bike", "V-up": "Jackknife_Sit-Up", "Diamond press-up": "Push-Ups_-_Close_Triceps_Position",
+    "Press-up, feet on the box": "Decline_Push-Up", "Curtsy lunge": "Crossover_Reverse_Lunge",
+    "Box drop and stick": "Depth_Jump_Leap",
+    "Lateral step-up onto box": "Step-up_with_Knee_Raise",
 }
 
 
@@ -530,6 +553,7 @@ IMAGE = {
 # no picture for an exercise, or the browser can't load it.
 _IMG2 = "https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/{}"
 IMAGE2 = {
+    "Plank, feet on the box": "images/2135-VBAWRPG.jpg",
     "Walking lunge": "images/1460-IZVHb27.jpg",
     "Bear crawl": "images/3360-0Yz8WdV.jpg",
     "Press-up walk-out": "images/1471-ZgsNQ6d.jpg",

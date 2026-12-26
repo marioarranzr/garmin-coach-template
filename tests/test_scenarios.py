@@ -2,6 +2,7 @@
 Run:  python -m pytest -q tests   (or  python tests/test_scenarios.py)"""
 import contextlib
 import datetime as dt
+import re
 import json
 import os
 import sys
@@ -428,9 +429,7 @@ def test_scheduled_runs_wait_for_sleep_data():
         res = engine.run_day(FakeGarmin(day, synced=False), CFG, day, wait_for_sleep=True, now=at(11))
         assert res["status"] == "done"        # still no sleep data: don't re-upload the same thing
         res = engine.run_day(FakeGarmin(day), CFG, day, wait_for_sleep=True, now=at(12))
-        assert res["status"] == "planned"     # sleep arrived late: re-plan once with it
-        res = engine.run_day(FakeGarmin(day), CFG, day, wait_for_sleep=True, now=at(13))
-        assert res["status"] == "done"
+        assert res["status"] == "done"        # sleep arrived late: today's workout no longer changes
 
     with fresh() as tmp:                    # up and walking, but no sleep recorded
         api = FakeGarmin(day, synced=False, steps=1800)
@@ -2225,7 +2224,7 @@ def test_an_activity_close_to_the_plan_counts_as_that_session_even_without_follo
     from coach.calendar import session_from
 
     class Cal:
-        def plan(self, day):
+        def plan(self, day, draft=False):
             return [{"session": session_from("Bike 4×8' threshold", {"min": 60})}] if day == dt.date(2026, 11, 18) else []
     s = session_from("Bike 4×8' threshold", {"min": 60})
     assert M.similarity(s, {"sport": "bike", "duration_min": 57}) >= 0.9 and M.similarity(s, {"sport": "run", "duration_min": 60}) == 0
@@ -2245,7 +2244,7 @@ def test_a_session_done_a_day_late_counts_as_the_planned_one():
     from coach.calendar import session_from
 
     class Cal:
-        def plan(self, day):
+        def plan(self, day, draft=False):
             return [{"session": session_from("Easy ride 60'", {"min": 60})}] if day == dt.date(2026, 11, 25) else []
     late = {"date": "2026-11-26", "sport": "bike", "duration_min": 58, "distance_km": 25}
     swim = {"date": "2026-11-25", "sport": "swim", "duration_min": 40, "distance_km": 1.5}
@@ -2303,7 +2302,7 @@ def test_a_session_done_a_day_early_counts_and_the_move_is_remembered():
     from coach.calendar import session_from
 
     class Cal:
-        def plan(self, day):
+        def plan(self, day, draft=False):
             return [{"session": session_from("Easy run 5.5 km", {"km": 5.5})}] if day == dt.date(2026, 12, 8) else []
     run = {"date": "2026-12-07", "sport": "run", "duration_min": 33, "distance_km": 5.4}
     moves = {}
@@ -2312,7 +2311,7 @@ def test_a_session_done_a_day_early_counts_and_the_move_is_remembered():
     assert moves == {"2026-12-07|run": {"title": "Easy run 5.5 km", "for": "2026-12-08", "hard": False}}
     # next run: the planned Tuesday workout is gone from the calendar, the stored move still marks Monday's run
     class Empty:
-        def plan(self, day):
+        def plan(self, day, draft=False):
             return []
     again = {"date": "2026-12-07", "sport": "run", "duration_min": 33, "distance_km": 5.4}
     M.tag_followed([again], Empty(), [dt.date(2026, 12, 7), dt.date(2026, 12, 8)], moves=moves)
@@ -3058,6 +3057,84 @@ def test_triathlon_estimate_scales_each_leg_by_that_sports_form():
     assert all(x["est"] == x["last"] for x in t2["legs"]) and not t2["legs"][0]["known"]
 
 
+def test_a_late_morning_check_leaves_last_nights_plan_alone():
+    """GitHub ran the morning check at noon: today's workout (maybe under way) doesn't change."""
+    d = dt.date(2026, 10, 14)
+    with fresh():
+        evening = engine.run_day(FakeGarmin(d), CFG, d, now=dt.datetime(2026, 10, 13, 21, 5), evening=True)
+        assert evening["status"] == "planned"
+        noon = FakeGarmin(d)
+        res = engine.run_day(noon, CFG, d, now=dt.datetime(2026, 10, 14, 12, 8), wait_for_sleep=True)
+        assert res["status"] == "done" and "stays as planned" in res["report"] and not noon.uploaded and not noon.deleted
+        on_time = engine.run_day(FakeGarmin(d), CFG, d, now=dt.datetime(2026, 10, 14, 10, 15), wait_for_sleep=True)
+        assert on_time["status"] == "planned"
+    with fresh():       # nothing was planned the evening before: plan it, however late
+        assert engine.run_day(FakeGarmin(d), CFG, d, now=dt.datetime(2026, 10, 14, 12, 8), wait_for_sleep=True)["status"] == "planned"
+
+
+def test_tomorrows_draft_done_today_counts_and_is_remembered():
+    """The long run drafted for Sunday, run on Saturday: it's that session, remembered after the draft is gone."""
+    from coach import match as M
+    from coach.calendar import session_from
+    sat = dt.date(2026, 12, 26)
+    class Cal:
+        def plan(self, day, draft=False):
+            if day == sat and not draft:
+                return [{"session": session_from("Long ride 75'", {"min": 75})}]
+            return [{"session": session_from("Long run 9 km", {"min": 51})}] if draft and day == dt.date(2026, 12, 27) else []
+    run = {"date": "2026-12-26", "sport": "run", "duration_min": 51, "distance_km": 9.01}
+    moves = {}
+    assert M.tag_followed([run], Cal(), [sat - dt.timedelta(days=1), sat], moves=moves) == 1
+    assert run["followed"] == "Long run 9 km" and run["done_early"] and "2026-12-26|run" in moves
+
+
+def test_easy_runs_only_for_a_sore_tendon():
+    from coach import strength as ST
+    d = dt.date(2026, 12, 29)
+    races = [{"name": "Half", "date": "2027-04-11", "kind": "half", "distance_km": 21.1, "priority": "A"}]
+    cfg = dict(CFG, races=races, athlete=dict(CFG.get("athlete") or {}, easy_runs_only=True))
+    wt = {"target_km": 16, "longest_run_km": 9, "typical_run_km": 5.5}
+    mon = dt.date(2026, 12, 28)
+    week = [s for i in range(7) for s in plan_day(mon + dt.timedelta(days=i), cfg, dict(wt))[1]]
+    runs = [s for s in week if s.sport == "run"]
+    assert runs and {s.kind for s in runs} <= {"run_easy", "run_long"}
+    assert sum(s.distance_km for s in runs) <= 17.5                         # the week isn't raised to fit longer runs
+    normal = [s for i in range(7) for s in plan_day(mon + dt.timedelta(days=i), dict(CFG, races=races), dict(wt))[1]]
+    assert any(s.kind == "run_quality" for s in normal)
+    ST.set_loads(cfg)
+    try:
+        for day in (d, dt.date(2027, 2, 20)):                                # base, and the power phase
+            for wk in range(12):
+                text = ST.make_strength("strength", phase_for(day, cfg), wk).detail
+                names = [l.split(" · ")[0] for l in text.splitlines() if l.startswith("• ")]
+                assert len(names) == len(set(names)), names
+                assert not re.search(r"jump|hop|bound|drop and", text.split("\n", 1)[1].lower()), text
+                assert "@" not in next(l for l in text.splitlines() if "Single-leg calf raise" in l)
+    finally:
+        ST.set_loads({})
+
+
+def test_strength_on_hold_still_changes_exercises_and_every_exercise_has_a_picture():
+    from coach import strength as ST
+    ST.set_loads({})
+    ph = phase_for(dt.date(2026, 10, 5), CFG)
+    a, b = (ST.make_strength("strength_core", ph, w, hold=True).detail for w in (1, 2))
+    assert a != b and a.splitlines()[-1] == b.splitlines()[-1]               # other exercises, same easy progression
+    assert not [n for n in ST.GARMIN_EXERCISE if not ST.image_urls(n)]
+
+
+def test_a_dictated_note_is_read_once_and_whole():
+    from types import SimpleNamespace as NS
+    from coach.notes import _note
+    now = dt.datetime(2026, 12, 24, 15, 0)
+    t = NS(id="1", content="Hoy ya he salido a correr, como decía el plan, y yo creo que...", created_at=now, due=None, labels=[],
+           description="Pala Note #3\nRecorded: 2026-12-24 14:43\n\nHoy ya he salido a correr, como decía el plan, y yo creo que bien.")
+    assert _note(t, now, False)["text"] == "Hoy ya he salido a correr, como decía el plan, y yo creo que bien."
+    t.content, t.description = "Scale", "75 kg"
+    assert _note(t, now, False)["text"] == "Scale — 75 kg"
+
+
+
 def test_thresholds_follow_recent_training():
     import tempfile
     from coach import thresholds as TH, paces as PC, planner as PL
@@ -3095,6 +3172,7 @@ def test_thresholds_follow_recent_training():
         s = PL._make_swim("swim_css", PL.phase_for(d, CFG))
         assert "1:54 /100 m" in s.detail
         PL.set_ftp({})
+
 
 if __name__ == "__main__":
     for name, fn in list(globals().items()):

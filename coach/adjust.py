@@ -67,7 +67,7 @@ def adjust(planned: list[Session], r: dict, ctx: dict, phase: Phase, tomorrow: l
                 notes.append("Hard swim swapped for technique.")
             elif s.kind == "strength":
                 from .strength import make_strength
-                out.append(make_strength("strength_core", phase))
+                out.append(make_strength("strength_core", phase, ctx.get("week_idx", 0)))
                 notes.append("Lower-body strength swapped for the lighter strength & core session.")
             else:
                 out.append(s)
@@ -110,7 +110,7 @@ def adjust(planned: list[Session], r: dict, ctx: dict, phase: Phase, tomorrow: l
             elif s.kind == "strength":
                 from .strength import make_strength
                 notes.append(f"{s.title} → strength & core: your legs have had enough this week.")
-                s = make_strength("strength_core", phase)
+                s = make_strength("strength_core", phase, ctx.get("week_idx", 0))
             elif s.kind in ("run_quality", "bike_quality", "swim_css"):
                 notes.append(f"{s.title} swapped for an easy session after a heavy few days.")
                 s = (make_run("run_easy", (s.distance_km or 8) * 0.8, phase) if s.sport == "run"

@@ -173,7 +173,8 @@ def _record(model: str, task: str, tin: int, tout: int) -> None:
 def usage_summary() -> str:
     if not USAGE:
         return ""
-    return f"AI today: {len(USAGE)} calls ≈ ${sum(u['usd'] for u in USAGE):.2f}"
+    each = ", ".join(f"{u['task']} {u['model']} ${u['usd']:.3f}" for u in USAGE)
+    return f"AI today: {len(USAGE)} calls ≈ ${sum(u['usd'] for u in USAGE):.3f} ({each})"
 
 
 def _session_json(s: Session) -> dict:

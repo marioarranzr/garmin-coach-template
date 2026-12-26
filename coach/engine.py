@@ -234,6 +234,13 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
         msg = (f"Today's workout was already checked ({', '.join(e['name'] for e in today_cal)}); "
                "it stays as planned unless you write a new note.")
         return {"status": "done", "report": msg + "\n"}
+    late = (dt.datetime.combine(now.date(), deadline) + dt.timedelta(minutes=30)).time()
+    if wait_for_sleep and not evening and today_cal and now.time() > late and not new_notes:
+        # the morning check came too late (GitHub delays or drops runs): you may be training already, or have
+        # planned your day around it, so last night's plan stays
+        msg = (f"It's past {late:%H:%M}: today stays as planned ({', '.join(e['name'] for e in today_cal)}). "
+               "Write a note, or run the workflow by hand, to change it.")
+        return {"status": "done", "report": msg + "\n"}
 
     wellness = G.fetch_wellness(api, d - dt.timedelta(days=1) if evening else d)
     sleep_ready = evening or wellness.get("sleep_hours") is not None or wellness.get("sleep_score") is not None
@@ -698,6 +705,8 @@ def coach_section(coach: dict, cfg: dict) -> list[str]:
         L.append(f"- AI coach unavailable today ({coach.get('error', 'no answer')}): rule-based plan used.")
     else:
         L.append("- Rule-based plan (add an OPENAI_API_KEY or ANTHROPIC_API_KEY to let the AI coach decide).")
+    if ai.usage_summary():
+        L.append(f"- {ai.usage_summary()}")
     if coach.get("history_count"):
         L.append(f"- Coach memory: {coach['history_count']} of your notes from the last weeks were considered.")
     notes = coach.get("notes_today") or []

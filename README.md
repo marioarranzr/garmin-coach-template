@@ -89,12 +89,10 @@ up in the evening. Each morning the coach checks it against how you slept.
    without it. If nothing reaches Garmin, it checks at 10:00
    (`wait_for_sleep_until`) at the latest. Later runs that morning stop
    straight away, unless you write a new note in Todoist.
-4. **During the day, every 3 hours**, it checks whether you've trained since
-   the last check (in Garmin or, if connected, Strava; a watch that synced
-   late counts too, since it counts the day's activities). If you have, or
-   you wrote a new note, it plans the rest of today and the next days again,
-   and you get "Updated: …" only if something changed. Otherwise it stops
-   straight away. Nothing runs at night.
+4. **During the day** today's workout stays as it is: you may be training it.
+   Only a new note of yours, or running the workflow by hand, changes it. A
+   morning check that GitHub starts late (more than 30 minutes after
+   `wait_for_sleep_until`) also leaves last night's plan alone.
 5. **What you've already done stays as it was.** When the plan for today is
    updated (a new note, a re-run), sessions you've already done keep their
    workout in Garmin and stay in the Todoist task as they were planned; only
@@ -753,6 +751,7 @@ workflow file, and keys in GitHub secrets.
 | `athlete.track_warmup_km` / `athlete.path_warmup_km` | — | How far you run easy to the track / to a flat path: interval sessions use that run as the warm-up and the way back as the cool-down (track: short reps; path: tempo and longer blocks) |
 | `athlete.min_ride_minutes` | 30 | Shortest ride worth planning: shorter ones become this long. Recorded rides under 25' are commutes, never training |
 | `athlete.no_runs_on_consecutive_days` | false | `true`: never a run the day after a run (2 km+); a note can still ask for one. Also in `python -m coach setup` |
+| `athlete.easy_runs_only` | false | `true` while a tendon is sore: every run is easy (no quality, no strides), the week isn't raised to fit longer runs, and strength leaves out jumps and weighted calf raises |
 | `plan_start` | next Monday | Monday from which the 4-week load/deload cycles count |
 | `races` | — | `name`, `date`, `kind` (`5k`, `10k`, `half`, `marathon`, `road`, `tri_sprint`, `tri_olympic`, `tri_half`, `tri_full`, `tri`, `bike`), `distance_km` (road and bike), `elevation_m` (bike), `distances` (`tri`: swim-bike-run km, e.g. `1.5-40-10`), `priority` (`A` or `B`) |
 | `peak_weekly_run_km` | 32-62 | Maximum weekly running km per goal type (`short`, `half`, `tri`, `bike`) |

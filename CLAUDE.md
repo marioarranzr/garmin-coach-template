@@ -25,9 +25,9 @@ and ntfy (notifications). Runs on GitHub Actions (`.github/workflows/coach.yml`)
 
 ## How it works (see README for the full picture)
 - `coach/engine.py` `scheduled()`: before `morning_check` nothing; morning check with
-  sleep (waits for sleep until `wait_for_sleep_until`); during the day re-checks only
-  if there's new training (counted in the footer "Activities seen today: N") or a new
-  note; from `evening_plan` plans tomorrow. GitHub drops many scheduled runs; an
+  sleep (waits for sleep until `wait_for_sleep_until`); once checked, or from 30 min after
+  `wait_for_sleep_until` (a check GitHub ran late), today's workout never changes: only a new
+  note or a manual run changes it; from `evening_plan` plans tomorrow. GitHub drops many scheduled runs; an
   outside scheduler (cron-job.org) can dispatch the workflow with input `scheduled=true`.
 - Stateless memory: the plan is read back from the Garmin calendar (workout
   titles/descriptions, footers) and from Todoist (plan tasks with "(Garmin Coach plan)",
@@ -71,6 +71,10 @@ and ntfy (notifications). Runs on GitHub Actions (`.github/workflows/coach.yml`)
 - Withings scale (`coach/withings.py`, `python -m coach withings` once on his computer; secrets WITHINGS_CLIENT_ID/SECRET/REFRESH_TOKEN; rotating refresh token kept in `data/withings_token.enc`): each run reads the last weigh-ins into `data/coach_log/body.json`.
 - `athlete.preferences` (config): lasting preferences always given to the AI (chained bike sessions, run every other day). No running (`no_run_until`): the dropped runs become easy bike sessions.
 - `run_override: {YYYY-MM-DD: km}` (config): that day's run is exactly an easy run of that km, added if none (careful return from injury; remove when done).
+- `athlete.easy_runs_only: true` (config; a sore tendon): template and designed runs become easy (no quality/strides), the week isn't raised to fit longer runs, strength leaves out jumps and weighted calf raises (`strength._jump`).
+- Strength exercises rotate by week (`strength._pick`); `hold` freezes reps and weight only, not the exercises.
+- A session done a day early counts, also against tomorrow's draft; remembered in `data/coach_log/moves.json`.
+- AI budget: about $0.05 a run at most (Mario). Each run's report lists every AI call and its cost.
 - Rest days: no Garmin workout (marked in Todoist).
 
 ## Dashboard

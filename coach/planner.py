@@ -377,8 +377,20 @@ def _rotate(template: dict, frm: int, to: int) -> dict:
     return {WEEKDAYS[(i + off) % 7]: template.get(WEEKDAYS[i], []) for i in range(7)}
 
 
+def easy_only(cfg: dict) -> bool:
+    """`athlete.easy_runs_only: true`: a sore tendon. Every run is easy (no quality, no strides), the week isn't
+    raised above the careful volume ramp, and the strength sessions leave out jumps and loaded calf raises."""
+    return bool((cfg.get("athlete") or {}).get("easy_runs_only"))
+
+
+def _easy_runs(tpl: dict, cfg: dict) -> dict:
+    if not easy_only(cfg):
+        return tpl
+    return {w: ["run_easy" if k in ("run_quality", "run_strides") else k for k in tpl.get(w) or []] for w in WEEKDAYS}
+
+
 def template_for(phase: Phase, cfg: dict) -> dict:
-    tpl = _configured_template(phase, cfg)
+    tpl = _easy_runs(_configured_template(phase, cfg), cfg)
     kind, sport = key_session(phase)
     learned = (cfg.get("_learned_days") or {}).get(sport)
     cur = key_day(tpl, kind)
@@ -993,7 +1005,7 @@ def week_parts(d: dt.date, cfg: dict, week: float | dict, return_mode: bool = Fa
     wt = week if isinstance(week, dict) else {"target_km": week}
     return_mode = return_mode or wt.get("return_mode", False) or wt.get("after_gap", False)
     phase = phase_for(d, cfg)
-    tpl = designed_template(cfg, d) or template_for(phase, cfg)
+    tpl = _easy_runs(designed_template(cfg, d) or template_for(phase, cfg), cfg)
     if cfg.get("_constraints"):
         tpl = apply_constraints(tpl, monday_of(d), cfg["_constraints"], cfg.get("_today"))
     long_floor = max(float(cfg.get("min_long_run_km") or 0), _round_half(wt.get("longest_run_km", 0) * 1.1))
@@ -1002,6 +1014,8 @@ def week_parts(d: dt.date, cfg: dict, week: float | dict, return_mode: bool = Fa
     easy_floor = min(max(_round_half(wt.get("typical_run_km") or 0), 4), 8)
     if phase.name in ("taper", "race_week", "transition"):
         easy_floor = 4
+    if easy_only(cfg):          # sore tendon: the runs shrink to fit the week, the week doesn't grow to fit the runs
+        long_floor, easy_floor = _round_half(wt.get("typical_run_km") or 0) + 0.5, 4     # still the longest run, just
     dist = run_distribution(tpl, wt["target_km"], phase, return_mode, long_floor, easy_floor)
     stop = (cfg.get("_constraints") or {}).get("no_run_until")
     if stop and dt.timedelta(0) <= d - stop <= dt.timedelta(days=7):
@@ -1078,7 +1092,7 @@ def plan_day(d: dt.date, cfg: dict, week: float | dict, return_mode: bool = Fals
             from .strength import make_strength
             stop = (cfg.get("_constraints") or {}).get("no_run_until")
             hold = return_mode or bool(stop and abs((d - stop).days) <= 10)
-            sessions.append(make_strength(kind, phase, 0 if hold else wk))      # coming back or tired: no progression
+            sessions.append(make_strength(kind, phase, wk, hold=hold))      # coming back or tired: no progression
     from .strength import spare_shoulders
     sessions = run_override(sessions, d, cfg, phase, wk)
     return rebuilding(phase, wt), spare_shoulders(sessions or [make_rest()], phase, wk)

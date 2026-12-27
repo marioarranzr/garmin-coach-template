@@ -619,7 +619,7 @@ def _status_strip(data: dict) -> str:
         race_html = (
             f'<div class="strip-item">'
             f'<div class="strip-lbl">Next race</div>'
-            f'<div class="strip-val" style="color:var(--warn)">{race["days"]}&nbsp;days</div>'
+            f'<div class="strip-val" style="color:var(--warn)"><span data-race="{_e(str(race["date"]))}">{race["days"]}</span>&nbsp;days</div>'
             f'<div class="strip-sub">{_e(race["name"])}</div>'
             f'<div class="strip-sub" style="opacity:.6">{_e(_race_sub(race))}</div>'
             f'</div>'
@@ -883,15 +883,19 @@ def _week_content(data: dict) -> str:
 
     parts: list[str] = []
     parts.append('<h2 class="sh">This week</h2>')
-    parts.append('<div class="week-list">')
+    parts.append('<div class="week-list" id="wk-this">')
     parts.extend(_week_row(d) for d in this_week)
     parts.append('</div>')
 
     if next_week:
+        # from Monday 00:00, until the page is updated, next week is this week
+        parts.append(f'<div class="week-list" id="wk-roll" data-from="{next_week[0]["date"]}" hidden>')
+        parts.extend(_week_row(d) for d in next_week)
+        parts.append('</div><div id="wk-next">')
         parts.append('<h2 class="sh">Next week</h2>')
         parts.append('<div class="wk-week wk-next">')
         parts.extend(_week_day_card(d) for d in next_week)
-        parts.append('</div>')
+        parts.append('</div></div>')
 
     parts.append('<h2 class="sh">Context</h2>')
     parts.append(f'<div class="why-grid">{_why_html(data)}</div>')
@@ -1082,6 +1086,8 @@ _PAGE = (
     '  padding: 13px 0; border-bottom: 1px solid var(--border);\n'
     '}\n'
     '.day-row.day-past { opacity: .72; }\n'
+    '.day-row.day-past .day-reason { display: none; }\n'
+    '[hidden] { display: none !important; }\n'
     '.a-ok { color: var(--ok); }\n'
     '.a-part { color: var(--warn); }\n'
     '.a-none { color: var(--fg); }\n'
@@ -1331,21 +1337,21 @@ _PAGE = (
     '\n'
     '<script>\n'
     '(function(){\n'
-    '  // The page is a snapshot: after midnight (or before the morning check) say so,\n'
-    '  // because "today" below is the day it was built.\n'
-    '  try {\n'
-    '    var g=document.body.dataset.generated||"", n=new Date(), p=function(x){return (x<10?"0":"")+x;};\n'
-    '    var today=n.getFullYear()+"-"+p(n.getMonth()+1)+"-"+p(n.getDate());\n'
-    '    if(g && g.slice(0,10)!==today){\n'
-    '      var s=document.getElementById("stale");\n'
-    '      s.textContent="This page was updated "+g.replace("T"," ")+". Today\'s plan appears after this morning\'s check; until then the sessions shown are from the last update.";\n'
-    '      s.hidden=false;\n'
-    '    }\n'
-    '  } catch(e) {}\n'
-    '  // "Today" follows the clock (Zurich time), not the day the page was built.\n'
-    '  try {\n'
+    '  // The page is a snapshot, but the day isn\'t: everything that says "today" follows the clock (Zurich time).\n'
+    '  // Checked every minute and when you come back to the tab, so an open page changes at midnight too.\n'
+    '  var shown="";\n'
+    '  function days(a,b){return Math.round((Date.parse(b)-Date.parse(a))/864e5);}\n'
+    '  function each(q,f){Array.prototype.forEach.call(document.querySelectorAll(q),f);}\n'
+    '  function followClock(){\n'
+    '   try {\n'
     '    var zt=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Zurich"}).format(new Date());\n'
-    '    document.querySelectorAll("[data-date]").forEach(function(el){\n'
+    '    if(zt===shown) return;\n'
+    '    shown=zt;\n'
+    '    var g=document.body.dataset.generated||"", old=g && g.slice(0,10)<zt;\n'
+    '    var s=document.getElementById("stale");\n'
+    '    s.textContent="Last updated "+g.replace("T"," ")+". Today\'s session is as planned then; this morning\'s check may still adjust it.";\n'
+    '    s.hidden=!old;\n'
+    '    each("[data-date]",function(el){\n'
     '      var dd=el.dataset.date, isT=dd===zt, isP=dd<zt;\n'
     '      var pre=el.classList.contains("dec-card")?"dec-":"day-";\n'
     '      el.classList.remove("day-today","day-past","dec-today");\n'
@@ -1355,7 +1361,19 @@ _PAGE = (
     '        if(h){var sp=document.createElement("span");sp.className="today-badge";sp.textContent="today";h.appendChild(sp);}}\n'
     '      if(!isT && b) b.remove();\n'
     '    });\n'
-    '  } catch(e) {}\n'
+    '    var found=false;\n'
+    '    each("[data-only]",function(el){el.hidden=el.dataset.only!==zt; if(!el.hidden) found=true;});\n'
+    '    var none=document.getElementById("no-day"); if(none) none.hidden=found;\n'
+    '    var om=document.getElementById("old-morning");\n'
+    '    if(om){om.hidden=!old; om.textContent="The figures below are from "+g.slice(0,10)+"; today\'s arrive with the morning check.";}\n'
+    '    var roll=document.getElementById("wk-roll");\n'
+    '    if(roll){var on=zt>=roll.dataset.from; roll.hidden=!on;\n'
+    '      document.getElementById("wk-this").hidden=on; document.getElementById("wk-next").hidden=on;}\n'
+    '    each("[data-race]",function(el){var n=days(zt,el.dataset.race); if(n>=0) el.textContent=n;});\n'
+    '   } catch(e) {}\n'
+    '  }\n'
+    '  followClock(); setInterval(followClock,60000);\n'
+    '  document.addEventListener("visibilitychange",followClock);\n'
     '  var tip=document.getElementById("chart-tip");\n'
     '  document.querySelectorAll(".hist-chart rect[data-km]").forEach(function(r){\n'
     '    r.addEventListener("mouseenter",function(){\n'
@@ -1478,8 +1496,12 @@ def _insight_tabs(data: dict, private: bool) -> tuple[str, str, str]:
         return (f'<button class="tab{" active" if on else ""}" data-tab="{key}" onclick="showTab(this)">'
                 f'{icon}&nbsp;{label}</button>\n')
 
-    today = next((d for d in data["this_week"] if d["is_today"]), None)
-    session = f'<div class="week-list">{_week_row(today)}</div>' if today else '<p class="empty-note">No plan for today.</p>'
+    # today and the days ahead, one shown at a time: the browser picks the current day, so at midnight it's the new one
+    days = [d for d in data["this_week"] + data["upcoming"] if not d["is_past"]]
+    session = "".join(f'<div class="week-list" data-only="{d["date"]}"{"" if d["is_today"] else " hidden"}>{_week_row(d)}</div>'
+                      for d in days) + ('<p class="empty-note" id="no-day" hidden>No plan for today yet: '
+                                        'the page hasn\'t been updated for a while.</p>')
+    session += '<p class="empty-note" id="old-morning" hidden></p>'
     pages = [("today", IH.today_tab(ins, private, session)), ("goals", IH.goals_tab(ins, private))]
     after = tab("goals", "&#x1F3AF;", "Goals")
     if private:

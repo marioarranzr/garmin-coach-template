@@ -286,7 +286,7 @@ def thresholds_card(ins: dict) -> str:
 def goals_tab(ins: dict, private: bool = True) -> str:
     out = []
     for g in ins["goals"]:
-        head = f'<h2 class="sh">{_e(g["name"])} <span class="sh-note">{_day(g["date"])} · {g["days"]} days to go</span></h2>'
+        head = f'<h2 class="sh">{_e(g["name"])} <span class="sh-note">{_day(g["date"])} · <span data-race="{g["date"]}">{g["days"]}</span> days to go</span></h2>'
         tiles = []
         if g.get("predicted"):
             gap = g.get("gap_s")

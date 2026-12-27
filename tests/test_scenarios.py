@@ -1861,6 +1861,25 @@ def test_dashboard_builds_and_renders_without_error():
     assert data["race"]["name"] in html_out
 
 
+def test_today_tab_has_every_day_ahead_so_the_browser_can_change_at_midnight():
+    from coach import dashboard as D, insights as I
+    d = dt.date(2026, 10, 17)
+    with fresh():
+        api = FakeGarmin(d)
+        engine.run_day(api, CFG, d, now=dt.datetime(2026, 10, 17, 8))
+        data = D.build_data(api, CFG, d)
+    days = [r["date"] for r in data["this_week"] + data["upcoming"] if r["date"] >= d.isoformat()]
+    from coach import insights_html as IH
+    keep = IH.today_tab, IH.goals_tab, IH.trends_tab
+    try:
+        IH.today_tab, IH.goals_tab, IH.trends_tab = (lambda i, p, session: session), (lambda *a: ""), (lambda *a: "")
+        data["insights"] = {"x": 1}
+        page = D.render_html(data, private=False)
+    finally:
+        IH.today_tab, IH.goals_tab, IH.trends_tab = keep
+    assert [x for x in re.findall(r'data-only="([^"]+)"', page)] == days and len(days) >= 8
+    assert re.findall(r'data-only="([^"]+)">', page) == [d.isoformat()]          # only today is visible
+
 def test_the_coach_is_told_what_you_asked_for_and_you_are_told_what_it_understood():
     from coach import notify
     from coach.ai import build_context
@@ -2019,7 +2038,7 @@ def test_dashboard_week_rows_and_projected_days():
     assert far and all(r["projected"] for r in far)
     assert any(r["planned"] and r["planned"] != ["Rest / mobility 20'"] for r in far)   # not all "Rest"
     html_out = D.render_html(data)
-    assert html_out.count('class="day-row ') == 7 and 'class="wk-week wk-next"' in html_out   # no separate today card
+    assert html_out.count('class="day-row ') == 14 and 'id="wk-roll"' in html_out and 'class="wk-week wk-next"' in html_out   # no separate today card
     row = D._week_row({"date": "2026-10-20", "is_today": True, "is_past": False, "projected": False,
                        "planned": ["Recovery spin 30'"], "done": [], "description": "Why today.\n\nHow."})
     assert "day-today" in row and "today-badge" in row and "Why today." in row and "How." in row

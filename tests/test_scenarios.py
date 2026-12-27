@@ -3183,6 +3183,18 @@ def test_an_outside_scheduler_can_start_the_scheduled_run():
     assert "scheduled" in yaml.safe_load(text)[True]["workflow_dispatch"]["inputs"] and "inputs.scheduled" in text
 
 
+def test_triathlon_bike_isnt_faster_after_months_of_little_riding():
+    """An FTP test inside a long hilly ride counts for its 20 minutes, not for the ride's average."""
+    from coach import insights as I
+    ride = lambda day, mins, avg, best: {"date": day, "sport": "bike", "duration_min": mins, "avg_power": avg, "power_20min": best}
+    then = [ride("2026-05-16", 209, 170, 283)] + [ride(f"2026-06-{d:02d}", 100, 150, 220) for d in range(2, 24, 3)]
+    now = then + [ride("2026-10-10", 207, 180, 253), ride("2026-11-18", 60, 186, 224), ride("2026-12-25", 41, 167, 183)]
+    last = {"date": "2026-06-28", "swim": "13:00", "bike": "30:34", "run": "21:40", "total": "1:11:14"}
+    bike = next(x for x in I.tri_estimate(last, "tri_sprint", now, then, dt.date(2026, 12, 27), None, None, 265)["legs"]
+                if x["leg"] == "Bike")
+    assert 1834 + 45 < bike["est"] < 1834 + 150 and "FTP" in bike["basis"] and "h a week" in bike["basis"], bike
+
+
 def test_easy_runs_only_for_a_sore_tendon():
     from coach import strength as ST
     d = dt.date(2026, 12, 29)

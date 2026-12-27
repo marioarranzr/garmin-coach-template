@@ -424,12 +424,15 @@ def swim_form(acts: list[dict], end: dt.date) -> dict:
             "last": max(every) if every else None}
 
 
-def ride_power(acts: list[dict], end: dt.date) -> float | None:
-    """Best average power of a ride of 20 minutes or more in the WINDOW days up to `end`."""
-    ps = [a.get("power_w") or a.get("avg_power") for a in _between(acts, end - dt.timedelta(days=WINDOW - 1),
-          end + dt.timedelta(days=1), "bike") if (a.get("duration_min") or 0) >= 20]
-    ps = [p for p in ps if isinstance(p, (int, float)) and p > 0]
-    return max(ps) if ps else None
+def bike_form(acts: list[dict], end: dt.date, configured: float | None = None) -> dict:
+    """FTP on that day (thresholds.ftp: best 20 or 60 minutes, fading with time) and hours a week over the WINDOW days
+    up to it. The average of a whole ride says little: a hilly 3-hour ride with an FTP test in it averages less than a
+    short indoor one."""
+    from .thresholds import ftp
+    rides = _between(acts, end - dt.timedelta(days=WINDOW - 1), end + dt.timedelta(days=1), "bike")
+    f = ftp(acts, end, configured)
+    return {"ftp": f["value"] if f else None, "basis": f["basis"] if f else "",
+            "hours": sum(a.get("duration_min") or 0 for a in rides) / 60 / (WINDOW / 7)}
 
 
 OFF_BIKE = 1.04                                        # running after the bike: ~4 % slower than fresh (rule of thumb)
@@ -453,11 +456,12 @@ def best_run(acts: list[dict], end: dt.date, days: int = 84) -> dict | None:
 
 
 def tri_estimate(last: dict, kind: str, acts_now: list[dict], acts_then: list[dict], today: dt.date,
-                 pred_now: dict | None, pred_then: dict | None) -> dict:
+                 pred_now: dict | None, pred_then: dict | None, ftp_w: float | None = None) -> dict:
     """Each leg of last year's race, scaled by how that sport's form changed since then (if the race were today):
     - run: best race or hard run of the last 12 weeks as a fresh 5 km (Riegel), +4 % for running off the bike
       (Garmin's 5 km prediction only when there's no such effort);
-    - bike: best 20'+ ride power, speed ~ power^(1/3) on the flat;
+    - bike: FTP now against FTP on that day, speed ~ power^(1/3) on the flat, plus up to 3 % for riding fewer hours a
+      week than before that race (rule of thumb, like the swim's);
     - swim: training pace (allowed to count for at most 3 % faster: pool sets are a weak race predictor), plus a
       penalty for weeks without swimming and for swimming less often than before last year's race (rule of thumb)."""
     then = dt.date.fromisoformat(str(last["date"]))
@@ -487,11 +491,14 @@ def tri_estimate(last: dict, kind: str, acts_now: list[dict], acts_then: list[di
         leg("Swim", _parse_time(last["swim"]), None, "no swims recorded: last year's time kept",
             lambda s: f"{clock(s / (swim_m / 100))} /100 m")
     # bike
-    pn, pt = ride_power(acts_now, today), ride_power(acts_then, before)
-    leg("Bike", _parse_time(last["bike"]), (pt / pn) ** (1 / 3) if pn and pt else None,
-        f"best 20'+ ride {pn:.0f} W now vs {pt:.0f} W before last year's race" if pn and pt
-        else "no ride power to compare: last year's time kept",
-        lambda s: f"{bike_km / (s / 3600):.1f} km/h")
+    bn, bt = bike_form(acts_now, today, ftp_w), bike_form(acts_then, before, ftp_w)
+    ratio, basis = None, "no ride power to compare: last year's time kept"
+    if bn["ftp"] and bt["ftp"]:
+        less = 0.03 * (1 - min(1.0, bn["hours"] / bt["hours"])) if bt["hours"] else 0.0
+        ratio = (bt["ftp"] / bn["ftp"]) ** (1 / 3) * (1 + less)
+        basis = f"FTP about {bn['ftp']} W now vs {bt['ftp']} W then" + (
+            f"; {bn['hours']:.1f} h a week on the bike vs {bt['hours']:.1f} h then (+{less:.0%})" if less >= 0.005 else "")
+    leg("Bike", _parse_time(last["bike"]), ratio, basis, lambda s: f"{bike_km / (s / 3600):.1f} km/h")
     # run: today's 5 km form from a real effort, plus the cost of running off the bike
     en = best_run(acts_now, today)
     rn = (pred_now or {}).get("5k")
@@ -621,7 +628,11 @@ def collect(api, cfg: dict, today: dt.date, root: Path) -> dict:
                 pred_at = prediction_history(api, d0 - dt.timedelta(days=10), d0)
                 pred_race = pred_at[max(pred_at)] if pred_at else next(
                     (r["pred"] for dd, r in sorted(health.items(), reverse=True) if dd <= d0.isoformat() and r.get("pred")), None)
-                g["tri"] = tri_estimate(last, race.get("kind", ""), acts, then_acts, today, pred, pred_race)
+                g["tri"] = tri_estimate(last, race.get("kind", ""), acts, then_acts, today, pred, pred_race,
+                                        (cfg.get("athlete") or {}).get("ftp_config_w")
+                                        or (cfg.get("athlete") or {}).get("ftp_w"))
+                for x in g["tri"]["legs"]:
+                    print(f"Triathlon estimate · {x['leg']}: {clock(x['est'])} (last {clock(x['last'])}) · {x['basis']}")
             except Exception as e:  # noqa: BLE001 — a nicety
                 log.warning("Couldn't estimate the triathlon: %s", e)
                 g.pop("tri", None)

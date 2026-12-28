@@ -1560,9 +1560,9 @@ def test_strength_sessions_for_a_home_gym():
     assert all(f"• Prone {x} raise · 8 reps" in core.detail for x in "YTW")      # 8 of each
     # one side at a time: a step per side on the watch; alternating: one set counting both
     calf = [x for st in s.steps for x in st.get("steps", []) if x.get("note", "").startswith("Single-leg calf")]
-    assert [x["note"] for x in calf] == ["Single-leg calf raise · 30 reps: 15 one side, then 15 the other @ 10 kg"]
+    assert [x["note"] for x in calf] == ["Single-leg calf raise · 24 reps: 12 one side, then 12 the other @ 10 kg"]
     assert all(x["value"] == 30 and x["how"].startswith("15+15 · 10 kg · ") for x in calf)      # one step, 15 + 15
-    assert "• Single-leg calf raise · 30 reps: 15 one side, then 15 the other @ 10 kg" in s.detail and "Single-leg calf raise 15+15 @ 10 kg" in s.brief
+    assert "• Single-leg calf raise · 24 reps: 12 one side, then 12 the other @ 10 kg" in s.detail and "Single-leg calf raise 12+12 @ 10 kg" in s.brief
     assert [x["value"] for st in s.steps for x in st.get("steps", []) if x.get("note", "").startswith("Side plank")] == [40, 40]   # timed: still one step per side
     assert "• Single-arm snatch · 20 reps, alternating hands (switch at the floor) @ 10 kg" in core.detail and "Single-arm snatch 20 alt. @ 10 kg" in core.brief
     from coach.strength import GARMIN_EXERCISE
@@ -3219,6 +3219,23 @@ def test_easy_runs_only_for_a_sore_tendon():
                 assert "@" not in next(l for l in text.splitlines() if "Single-leg calf raise" in l)
     finally:
         ST.set_loads({})
+
+
+def test_every_strength_session_works_the_soleus():
+    from coach import strength as ST
+    for sore in (False, True):
+        ST.set_loads(dict(CFG, athlete=dict(CFG.get("athlete") or {}, easy_runs_only=sore)))
+        try:
+            for day in (dt.date(2026, 12, 30), dt.date(2027, 2, 20)):
+                ph = phase_for(day, dict(CFG, races=[{"name": "Half", "date": "2027-04-11", "kind": "half", "priority": "A"}]))
+                for wk in range(4):
+                    core, low = (ST.make_strength(k, ph, wk).detail for k in ("strength_core", "strength"))
+                    assert f"@ {(20, 22, 24, 20)[wk]} kg" in next(l for l in core.splitlines() if "Seated calf raise" in l)
+                    assert "Bent-knee calf raise" in low
+                    assert ("Single-leg calf raise, flat floor" in low) == sore
+            assert "Seated calf raise" in ST.make_strength("strength_core", ph, 0, spare_shoulders=True).detail
+        finally:
+            ST.set_loads({})
 
 
 def test_strength_on_hold_still_changes_exercises_and_every_exercise_has_a_picture():

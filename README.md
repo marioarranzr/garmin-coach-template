@@ -776,7 +776,7 @@ workflow file, and keys in GitHub secrets.
 | `ai.openai_day_model` / `ai.anthropic_day_model` | `gpt-5.4-mini` (OpenAI, when no model is set) | Cheaper model for the daily check |
 | `todoist.enabled` | `true` | Read your notes if a token is set |
 | `todoist.project` | `Inbox` | Todoist project the notes are read from |
-| `strength.loads` | 30 / 30 / 20 / 10 | Your current loads in kg: `front_squat`, `hip_thrust`, `row`, `dumbbell` |
+| `strength.loads` | 30 / 30 / 20 / 10 / 20 | Your current loads in kg: `front_squat`, `hip_thrust`, `row`, `dumbbell`, `seated_calf` (bar on your knees; +2 kg a week for two weeks, then back) |
 | `strength.max_bar_kg` | 48 | The most you can put on the bar |
 | `strength.language` | en | Language of the one-line how-to cues on the watch and in Todoist: `en` or `es` |
 | `todoist.plan_project` | `"Training plan"` | Todoist project with your coming days, one task per day; `""` turns it off |

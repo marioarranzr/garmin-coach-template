@@ -24,7 +24,7 @@ from .planner import Phase, Session
 
 _loads: dict = {}
 _no_impact = [False]          # sore tendon (athlete.easy_runs_only): no jumps, calf raises without weight
-DEFAULT_LOADS = {"front_squat": 30, "hip_thrust": 30, "dumbbell": 10, "row": 20, "max_bar_kg": 48}
+DEFAULT_LOADS = {"front_squat": 30, "hip_thrust": 30, "dumbbell": 10, "row": 20, "seated_calf": 20, "max_bar_kg": 48}
 
 
 def set_loads(cfg: dict) -> None:
@@ -42,6 +42,8 @@ def _load(key: str, wk: int) -> float:
     base = float((_loads or DEFAULT_LOADS).get(key, DEFAULT_LOADS.get(key, 10)))
     if key == "dumbbell":
         return base
+    if key == "seated_calf":                        # soleus: big and slow, it takes weekly steps; back to the base in week 4
+        return min(round(base) + (0, 2, 4, 0)[wk % 4], float((_loads or DEFAULT_LOADS).get("max_bar_kg", 48)))
     step = 1 if wk % 4 == 2 else 0                  # +2 kg only in week 3; the other weeks stay at base
     return min(round(base) + 2 * step, float((_loads or DEFAULT_LOADS).get("max_bar_kg", 48)))
 
@@ -83,6 +85,8 @@ GARMIN_EXERCISE = {
     "Prone W raise": ("SHOULDER_STABILITY", "INCLINE_W_RAISE"),     # no floor W in Garmin's list
     "Dead bug": ("HIP_STABILITY", "DEAD_BUG"),
     "Seated calf raise": ("CALF_RAISE", "WEIGHTED_SEATED_CALF_RAISE"),
+    "Bent-knee calf raise": ("CALF_RAISE", "SINGLE_LEG_BENT_KNEE_CALF_RAISE"),
+    "Single-leg calf raise, flat floor": ("CALF_RAISE", "SINGLE_LEG_STANDING_CALF_RAISE"),
     "Standing side bend": ("CORE", "WEIGHTED_SIDE_BEND"),
     "Glute bridge march": ("HIP_RAISE", "MARCHING_HIP_RAISE"),
     "Superman hold": ("HYPEREXTENSION", "SUPERMAN_FROM_FLOOR"),
@@ -139,7 +143,9 @@ HOW = {
     "Prone T raise": "Face down, forehead on a towel; arms out to the sides in a T, thumbs up; lift, squeeze, lower.",
     "Prone W raise": "Face down, forehead on a towel; elbows bent, hands by your shoulders (W); lift, squeeze, lower.",
     "Dead bug": "On your back, arms up, knees at 90°; lower opposite arm and leg, lower back stays on the floor.",
-    "Seated calf raise": "Sit on the box, both feet on a plate, dumbbell on your knees; rise onto your toes, lower slowly.",
+    "Seated calf raise": "Sit on the box, feet flat, bar on your knees over a towel; 3\" up, 3\" down, heels to the floor.",
+    "Bent-knee calf raise": "On one foot, hand on the wall, knee bent and still; heel up, 3\" down to the floor.",
+    "Single-leg calf raise, flat floor": "On one foot on the floor, knee straight; rise high, 1\" pause, 3\" down to the floor.",
     "Standing side bend": "Dumbbell in one hand, stand tall; bend sideways toward it, come back up using the other side.",
     "Glute bridge march": "Hips up in a bridge; lift one knee, then the other, without letting the hips drop or twist.",
     "Superman hold": "Face down, arms forward; lift arms, chest and legs a few cm off the floor and hold.",
@@ -194,7 +200,9 @@ HOW_ES = {
     "Prone T raise": "Boca abajo, brazos en T, sube y aprieta",
     "Prone W raise": "Boca abajo, codos doblados (W), sube y aprieta",
     "Dead bug": "Boca arriba, baja brazo y pierna contrarios",
-    "Seated calf raise": "Sentado, mancuerna en rodillas, sube a puntas",
+    "Seated calf raise": "Sentado, barra en rodillas, 3\" sube, 3\" baja",
+    "Bent-knee calf raise": "Un pie, rodilla doblada, sube talón, baja en 3\"",
+    "Single-leg calf raise, flat floor": "Un pie en el suelo, sube alto, baja en 3\"",
     "Standing side bend": "Mancuerna en una mano, inclínate de lado",
     "Glute bridge march": "Puente de glúteo, sube una rodilla y la otra",
     "Superman hold": "Boca abajo, sube brazos y piernas y aguanta",
@@ -270,7 +278,7 @@ ALTERNATE = {"Single-arm snatch": "{n} reps, alternating hands (switch at the fl
 # one leg/hand at a time, in ONE step of 2× the reps (the athlete does one side, then the other, pressing
 # the button once); timed exercises (side plank, leg swings) stay as left and right steps
 _ONE_THEN_OTHER = "{n} reps: {r} one side, then {r} the other"
-for _n in ("Reverse lunge", "Curtsy lunge", "Single-arm dumbbell row", "Single-leg calf raise", "Single-leg RDL", "Single-leg RDL with knee drive", "Bulgarian split squat (rear foot on box)",
+for _n in ("Reverse lunge", "Curtsy lunge", "Single-arm dumbbell row", "Single-leg calf raise", "Single-leg calf raise, flat floor", "Bent-knee calf raise", "Single-leg RDL", "Single-leg RDL with knee drive", "Bulgarian split squat (rear foot on box)",
            "Step-up onto box (50 cm)", "Lateral step-up onto box", "Raised-leg hip thrust", "Split squat jump", "Lateral bound", "Standing side bend"):
     ALTERNATE[_n] = _ONE_THEN_OTHER
 
@@ -357,8 +365,14 @@ def _pick(wk: int, options: list, shift: int = 0):
     return options[(wk + shift) % len(options)]
 
 
-_NO_JUMP_TIP = "Heavier, fewer reps, controlled down; calf raises slow and without weight, stop if the tendon hurts."
+_NO_JUMP_TIP = "Heavier, fewer reps, controlled down; standing calf raises slow and without weight, stop if the tendon hurts."
 TIP_ES[_NO_JUMP_TIP] = "Más peso y menos repeticiones, baja controlado; gemelos lentos y sin peso, para si duele el tendón."
+
+
+def _calf(reps: int, db: float) -> list[dict]:
+    """Straight knee (gastrocnemius). With a sore tendon: no weight, and the heel never goes below the floor."""
+    return (ex("Single-leg calf raise, flat floor", reps, each_side=True) if _no_impact[0]
+            else ex("Single-leg calf raise", reps, kg=db, each_side=True))
 
 
 def _jump(step: list[dict], instead: list[dict]) -> list[dict]:
@@ -369,7 +383,6 @@ def _strength_blocks(phase: Phase, wk: int, prog: int | None = None) -> tuple[st
     """`wk` picks the exercises, `prog` the reps and weights (the same week unless the progression is on hold)."""
     prog = wk if prog is None else prog
     db = _load("dumbbell", prog)
-    calf_kg = None if _no_impact[0] else db
     squat, thrust = _load("front_squat", prog), _load("hip_thrust", prog)
     power = phase.name in ("build", "specific", "peak")
     rounds = 2 if phase.name in ("specific", "peak", "taper", "transition") else 3
@@ -382,10 +395,11 @@ def _strength_blocks(phase: Phase, wk: int, prog: int | None = None) -> tuple[st
                             _jump(ex("Broad jump", 5 + u // 2), ex("Glute bridge march", 10, each_side=True))], 120),
             _block(rounds, [ex("Single-leg RDL", 6, kg=db, each_side=True),
                             _jump(ex("Split squat jump", 6, kg=2 * db, each_side=True),
-                                  ex("Hip thrust, shoulders on the box", 8, kg=thrust + 10))], 90),     # split squat jump: a dumbbell in each hand
+                                  ex("Hip thrust, shoulders on the box", 8, kg=thrust + 10)),
+                            ex("Bent-knee calf raise", 12, each_side=True)], 90),     # split squat jump: a dumbbell in each hand
             _block(rounds, [ex("Bulgarian split squat (rear foot on box)", 6, kg=db, each_side=True),
                             _jump(ex("Lateral bound", 6, each_side=True), ex("Lateral step-up onto box", 8, kg=db, each_side=True)),
-                            ex("Single-leg calf raise", 12, kg=calf_kg, each_side=True)], 75),
+                            _calf(12, db)], 75),
             _block(2, [_jump(ex("Pogo hop", 20 + 3 * u), ex("Dead bug", 10, each_side=True)), ex("Hanging leg raise", 10 + u),
                        ex("Side plank", secs=40 + 5 * u, each_side=True)], 45),
         ]
@@ -411,9 +425,10 @@ def _strength_blocks(phase: Phase, wk: int, prog: int | None = None) -> tuple[st
         _block(rounds, [squat_ex, up_ex,
                         _jump(ex("Pogo hop", 15 + 3 * u) if wk % 2 == 0 else ex("Box drop and stick", 6 + u),
                               ex("Glute bridge march", 10 + u, each_side=True))], 90),
-        _block(rounds, [hinge_ex, thrust_ex], 75),
+        # the soleus (bent knee) carries most of the load in easy running: every strength session has some
+        _block(rounds, [hinge_ex, thrust_ex, ex("Bent-knee calf raise", 12 + u, each_side=True)], 75),
         _block(rounds, [split_ex,
-                        ex("Single-leg calf raise", 15 + 2 * u, kg=calf_kg, each_side=True),
+                        _calf(12 + u, db),
                         ex("Lateral walk", 10 + u, each_side=True) if wk % 2 == 0
                         else ex("Lateral step-up onto box", 8 + u, kg=db, each_side=True)], 60),
         _block(2, [_pick(wk, [ex("Hanging leg raise", 10 + u), ex("Bicycle crunch", 14 + 2 * u, each_side=True),
@@ -429,14 +444,14 @@ TIP_ES[SWIM_DAY_TIP] = "Día de natación: hoy sin hombros ni tren superior, sol
 
 def _core_blocks(phase: Phase, wk: int, spare_shoulders: bool = False, prog: int | None = None) -> tuple[str, list[dict], str]:
     prog = wk if prog is None else prog
-    db, row = _load("dumbbell", prog), _load("row", prog)
+    db, row, soleus = _load("dumbbell", prog), _load("row", prog), _load("seated_calf", prog)
     rounds = _rounds(2 if phase.name in ("taper", "race_week", "transition") else 3, prog)
     u = _wave(prog)
     if spare_shoulders:                      # swim day: nothing that loads the shoulders
         blocks = [
             _block(rounds, [ex("Dead bug", 10, each_side=True), ex("Glute bridge march", 10, each_side=True),
-                            ex("Seated calf raise", 15, kg=db)], 45),
-            _block(2, [ex("Lateral walk", 10, each_side=True), ex("Single-leg calf raise", 12, kg=None if _no_impact[0] else db, each_side=True)], 45),
+                            ex("Seated calf raise", 12, kg=soleus)], 45),
+            _block(2, [ex("Lateral walk", 10, each_side=True), _calf(12, db)], 45),
         ]
         return "Strength & core", blocks, SWIM_DAY_TIP
     pull = _pick(wk, [ex("Pull-up", 5 + u), ex("Chin-up", 5 + u), ex("Pull-up", 5 + u)], 0)
@@ -454,7 +469,7 @@ def _core_blocks(phase: Phase, wk: int, spare_shoulders: bool = False, prog: int
         # Y, T and W one after the other (swimming shoulders), then dead bugs
         _block(rounds, [ex("Prone Y raise", 8 + u), ex("Prone T raise", 8 + u), ex("Prone W raise", 8 + u),
                         ex("Dead bug", 10 + u, each_side=True)], 45),
-        _block(rounds, [ex("Seated calf raise", 15 + 2 * u, kg=db), mid,
+        _block(rounds, [ex("Seated calf raise", 12 + u, kg=soleus), mid,
                         ex("Glute bridge march", 10 + u, each_side=True)], 45),
         _block(2, [ex("Side plank", secs=40 + 5 * u, each_side=True), tail], 30),
     ]
@@ -544,7 +559,7 @@ IMAGE = {
     "Single-arm dumbbell row": "One-Arm_Dumbbell_Row", "Reverse lunge": "Dumbbell_Lunges",
     "Bicycle crunch": "Air_Bike", "V-up": "Jackknife_Sit-Up", "Diamond press-up": "Push-Ups_-_Close_Triceps_Position",
     "Press-up, feet on the box": "Decline_Push-Up", "Curtsy lunge": "Crossover_Reverse_Lunge",
-    "Box drop and stick": "Depth_Jump_Leap",
+    "Box drop and stick": "Depth_Jump_Leap", "Seated calf raise": "Barbell_Seated_Calf_Raise",
     "Lateral step-up onto box": "Step-up_with_Knee_Raise",
 }
 
@@ -553,6 +568,7 @@ IMAGE = {
 # no picture for an exercise, or the browser can't load it.
 _IMG2 = "https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/{}"
 IMAGE2 = {
+    "Bent-knee calf raise": "images/1387-0jp9Rlz.jpg", "Single-leg calf raise, flat floor": "images/1387-0jp9Rlz.jpg",
     "Plank, feet on the box": "images/2135-VBAWRPG.jpg",
     "Walking lunge": "images/1460-IZVHb27.jpg",
     "Bear crawl": "images/3360-0Yz8WdV.jpg",

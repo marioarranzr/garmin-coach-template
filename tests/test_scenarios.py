@@ -1561,7 +1561,7 @@ def test_strength_sessions_for_a_home_gym():
     # one side at a time: a step per side on the watch; alternating: one set counting both
     calf = [x for st in s.steps for x in st.get("steps", []) if x.get("note", "").startswith("Single-leg calf")]
     assert [x["note"] for x in calf] == ["Single-leg calf raise · 24 reps: 12 one side, then 12 the other @ 10 kg"]
-    assert all(x["value"] == 30 and x["how"].startswith("15+15 · 10 kg · ") for x in calf)      # one step, 15 + 15
+    assert all(x["value"] == 24 and x["how"].startswith("12+12 · 10 kg · ") for x in calf)      # one step, 12 + 12
     assert "• Single-leg calf raise · 24 reps: 12 one side, then 12 the other @ 10 kg" in s.detail and "Single-leg calf raise 12+12 @ 10 kg" in s.brief
     assert [x["value"] for st in s.steps for x in st.get("steps", []) if x.get("note", "").startswith("Side plank")] == [40, 40]   # timed: still one step per side
     assert "• Single-arm snatch · 20 reps, alternating hands (switch at the floor) @ 10 kg" in core.detail and "Single-arm snatch 20 alt. @ 10 kg" in core.brief

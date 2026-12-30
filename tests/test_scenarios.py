@@ -1013,6 +1013,24 @@ def test_yesterday_is_read_back_from_the_garmin_calendar():
     assert f"- Planned: {' + '.join(s.title for s in uploaded)}" in res["report"]
 
 
+def test_long_descriptions_drop_whole_parts_never_half_words():
+    from coach.calendar import fit, footer, read_description
+    from coach.strength import make_strength
+    s = make_strength("strength_core", engine.phase_for(dt.date(2026, 10, 14), CFG), 0)
+    r = {"score": 74, "label": "🟢 Ready for the plan", "reasons": ["HRV is below your normal range.", "Load is up."]}
+    foot = footer("Half marathon base (deload week) — Zürich Halbmarathon in 102 days", dt.datetime(2026, 12, 30, 7, 30), True, seen=0)
+    note = " ".join(f"Advice sentence number {i} for the day, kept whole." for i in range(12))
+    body = engine._workout_description(s, r, [], "Why today.", note, room=1000 - len(foot) - 2)
+    desc = fit(body, foot)
+    assert len(desc) <= 1000 and "…" not in desc
+    assert s.brief in desc and "Readiness 74/100 · Ready for the plan" in desc and "Why today." in desc
+    assert read_description(desc)["r"] == 74 and read_description(desc)["at"] == "07:30"
+    assert "Advice sentence number 0 for the day, kept whole." in desc
+    # with room for everything, nothing goes
+    assert "• Load is up." in engine._workout_description(s, r, [], "Why today.", "Short.")
+    assert fit("One line.\n" * 200, "").endswith("One line.")
+
+
 def test_workout_description_is_readable_and_read_back():
     from coach.calendar import fit, footer, read_description, session_from
     desc = fit("x" * 2000, footer("Base — 10K in 60 days", dt.datetime(2026, 10, 11, 18, 31), False))

@@ -30,8 +30,10 @@ def fit(body: str, footer: str) -> str:
     """The description, with the body shortened if needed so the footer (which
     the coach reads back) always fits Garmin's limit."""
     room = MAX_DESCRIPTION - (len(footer) + 2 if footer else 0)
-    if len(body) > room:
-        body = body[:room - 1].rstrip() + "…"
+    if len(body) > room:             # whole lines only, never half a word
+        cut = body[:room + 1]
+        end = max(cut.rfind("\n"), max((m.end() for m in re.finditer(r"[.!?](?=\s)", cut)), default=-1))
+        body = cut[:end].rstrip() if end > 0 else body[:room - 1].rstrip() + "…"
     return f"{body}\n\n{footer}" if footer else body
 
 

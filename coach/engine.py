@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 from . import garmin_api as G
@@ -17,7 +18,7 @@ from .planner import (WEEKDAYS, run_override, Session, compute_week_target, hist
                       planned_run_km, run_distribution, template_for, week_index, weekly_run_km)
 from .readiness import compliance, compute, is_training, evening as evening_readiness, consecutive_days, own_acwr, recent_load
 from . import ai
-from .calendar import Calendar, fit, footer
+from .calendar import MAX_DESCRIPTION, Calendar, fit, footer
 from .notify import message, send
 from .notes import (complete_notes, diary, diary_label, plan_tasks_on, read_preferences, recent_notes,
                     rest_day_marker, save_preferences, sync_plan)
@@ -530,8 +531,9 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
         for s in final:
             if not s.steps:
                 continue
-            body = _workout_description(s, r, [] if coach.get("used") else notes, why, coach.get("coach_note", ""))
-            desc = fit(body, footer(phase.describe(), now, sleep_ready, evening, seen_today, asked))
+            foot = footer(phase.describe(), now, sleep_ready, evening, seen_today, asked)
+            desc = fit(_workout_description(s, r, [] if coach.get("used") else notes, why, coach.get("coach_note", ""),
+                                            room=MAX_DESCRIPTION - len(foot) - 2), foot)
             try:
                 uploads.append(G.upload_and_schedule(api, to_garmin(s, cfg, desc), d.isoformat()))
             except Exception as e:  # noqa: BLE001
@@ -793,17 +795,31 @@ def _added_after(note: dict, today_cal: list[dict], d: dt.date) -> bool:
     return bool(seen) and note["id"] not in seen
 
 
-def _workout_description(s: Session, r: dict, notes: list[str], why: str = "", coach_note: str = "") -> str:
+def _workout_description(s: Session, r: dict, notes: list[str], why: str = "", coach_note: str = "",
+                         room: int = MAX_DESCRIPTION) -> str:
     """What you read on the watch and in Garmin Connect: the why first, then
     the advice, the session, readiness with its main reasons, and the rules'
-    changes (only when no AI coach made the final call)."""
-    blocks = [why, coach_note, s.brief or s.detail]
-    if r["score"] is not None:        # the evening plan has no sleep data yet: the morning check adds readiness
-        level = r["label"][2:].split(":")[0].strip()
-        blocks.append("\n".join([f"Readiness {r['score']}/100 · {level}"] + [f"• {x}" for x in r["reasons"][:3]]))
-    if notes:
-        blocks.append("\n".join(["Changes:"] + [f"• {n}" for n in notes[:3]]))
-    return "\n\n".join(b.strip() for b in blocks if b and b.strip())
+    changes (only when no AI coach made the final call). If it's longer than `room`,
+    the least important goes first, always whole: readiness reasons, changes, the
+    advice's last sentences, the why. The session and the readiness score stay."""
+    reasons, changes = list(r["reasons"][:3]), list(notes[:3])
+    advice = re.split(r"(?<=[.!?])\s+", coach_note.strip()) if coach_note else []
+
+    def text() -> str:
+        blocks = [why, " ".join(advice), s.brief or s.detail]
+        if r["score"] is not None:    # the evening plan has no sleep data yet: the morning check adds readiness
+            level = r["label"][2:].split(":")[0].strip()
+            blocks.append("\n".join([f"Readiness {r['score']}/100 · {level}"] + [f"• {x}" for x in reasons]))
+        if changes:
+            blocks.append("\n".join(["Changes:"] + [f"• {n}" for n in changes]))
+        return "\n\n".join(b.strip() for b in blocks if b and b.strip())
+
+    while len(text()) > room and (reasons or changes or advice or why):
+        if reasons or changes or advice:
+            (reasons or changes or advice).pop()
+        else:
+            why = ""
+    return text()
 
 
 def build_report(d, phase, wt, w, r, comp, ctx, planned, final, notes, uploads, upload, why="",

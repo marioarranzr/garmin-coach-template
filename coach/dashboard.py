@@ -120,10 +120,23 @@ def _weekly_history(acts: list[dict], today: dt.date, weeks: int = 12) -> list[d
     return out
 
 
+def _whole_lines(desc: str) -> str:
+    """Without the half line left in workouts saved before long texts were shortened by whole
+    parts ("Rea…"): back to its last full sentence, or gone. A list of exercises stays."""
+    out = []
+    for line in desc.splitlines():
+        if line.endswith("…") and " · " not in line:
+            line = "".join(re.findall(r".*[.!?](?=\s)", line)[:1])
+            if not line:
+                continue
+        out.append(line)
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out))
+
+
 def _full_description(cal: Calendar, entry: dict) -> str:
     try:
         w = cal.api.get_workout_by_id(entry["workoutId"]) or {}
-        return str(w.get("description") or "")
+        return _whole_lines(str(w.get("description") or ""))
     except Exception as e:  # noqa: BLE001
         log.warning("Couldn't read workout %s: %s", entry.get("workoutId"), e)
         return ""

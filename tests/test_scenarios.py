@@ -1013,6 +1013,14 @@ def test_yesterday_is_read_back_from_the_garmin_calendar():
     assert f"- Planned: {' + '.join(s.title for s in uploaded)}" in res["report"]
 
 
+def test_dashboard_hides_half_a_line_from_older_workouts():
+    from coach.dashboard import _whole_lines
+    assert _whole_lines("Session.\n\nRea…\n\nHalf marathon base") == "Session.\n\nHalf marathon base"
+    assert _whole_lines("First. Second one. Thi…\n\nBase") == "First. Second one.\n\nBase"
+    assert _whole_lines("2×: Plank 30\" · Dead b…") == "2×: Plank 30\" · Dead b…"
+    assert _whole_lines("Nothing cut.\n\nBase") == "Nothing cut.\n\nBase"
+
+
 def test_long_descriptions_drop_whole_parts_never_half_words():
     from coach.calendar import fit, footer, read_description
     from coach.strength import make_strength

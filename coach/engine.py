@@ -88,7 +88,7 @@ def new_notes_since_evening_plan(cfg: dict, now: dt.datetime, plan: list[dict], 
     if not times:
         return []
     since = f"{(day - dt.timedelta(days=1)).isoformat()}T{max(times)}"
-    return [n for n in recent_notes(cfg, now, api=notes_api) if not n["done"] and n["created"] >= since]
+    return [n for n in recent_notes(cfg, now, api=notes_api) if not n["done"] and not n.get("fyi") and n["created"] >= since]
 
 
 def _asked_sports(plan: list[dict], phase) -> list[str]:
@@ -235,7 +235,8 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     # your own notes for today (Todoist); a new one after planning means re-plan
     notes_today = recent_notes(cfg, now, api=notes_api)          # last 14 h, open and done
     open_notes = [n for n in notes_today if not n["done"]]
-    new_notes = [n for n in open_notes if _added_after(n, today_cal, d)]
+    # (a note marked `fyi` is information for the next plan: it never changes a day already checked)
+    new_notes = [n for n in open_notes if _added_after(n, today_cal, d) and not n.get("fyi")]
     if (wait_for_sleep or keep_if_unchanged) and checked and planned_sleep and not new_notes:
         # checked already: today's workout stays as it is for the rest of the day (you may be
         # training it right now); only a new note of yours, or a manual re-plan, changes it

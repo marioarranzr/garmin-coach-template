@@ -126,11 +126,11 @@ def _whole_lines(desc: str) -> str:
     out = []
     for line in desc.splitlines():
         if line.endswith("…") and " · " not in line:
-            line = "".join(re.findall(r".*[.!?](?=\s)", line)[:1])
+            line = "".join(_re.findall(r".*[.!?](?=\s)", line)[:1])
             if not line:
                 continue
         out.append(line)
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(out))
+    return _re.sub(r"\n{3,}", "\n\n", "\n".join(out))
 
 
 def _full_description(cal: Calendar, entry: dict) -> str:
@@ -151,19 +151,22 @@ def _merge_descriptions(items: list[tuple[str, str]]) -> str:
         return ""
     if len(items) == 1:
         return "\n\n".join(paras[0])
-    common = set(paras[0]).intersection(*map(set, paras[1:]))
-    first = paras[0]
-    own = [i for i, p in enumerate(first) if p not in common]
-    if not own:
-        return "\n\n".join(first)
-    head = first[:own[0]]
-    tail = [p for p in first[own[0]:] if p in common]
-    body = []
+    # a paragraph shortened in one session (Garmin's limit) is the same as the full one in another
+    everything = [p for ps in paras for p in ps]
+    paras = [[max((q for q in everything if q.startswith(p)), key=len) for p in ps] for ps in paras]
+    common = {p for ps in paras for p in ps if sum(p in other for other in paras) > 1}
+    if all(p in common for ps in paras for p in ps):
+        return "\n\n".join(dict.fromkeys(p for ps in paras for p in ps))
+    head, tail, body = [], [], []
     for (title, _), ps in zip(items, paras):
         mine = [p for p in ps if p not in common]
+        start = ps.index(mine[0]) if mine else 0
+        head += ps[:start]
+        tail += [p for p in ps[start:] if p in common]
         if mine:
             body.append(f"## {title}\n" + "\n\n".join(mine))
-    return "\n\n".join(head + body + tail)
+    head = list(dict.fromkeys(head))
+    return "\n\n".join(head + body + [p for p in dict.fromkeys(tail) if p not in head])
 
 
 def _desc_html(desc: str) -> str:

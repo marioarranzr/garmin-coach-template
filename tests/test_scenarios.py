@@ -1021,6 +1021,26 @@ def test_dashboard_hides_half_a_line_from_older_workouts():
     assert _whole_lines("Nothing cut.\n\nBase") == "Nothing cut.\n\nBase"
 
 
+def test_readiness_shows_once_even_if_one_session_lost_it():
+    from coach import dashboard as D
+    ready, base = "Readiness 74/100 · Ready\n• HRV low.\n• Load up.", "Half marathon base"
+    head = "Why.\n\nFirst advice. Second advice."
+    run, bike = f"{head}\n\n4 km in Z2.\n\n{ready}\n\n{base}", f"{head}\n\n5x5 in Z3.\n\n{ready}\n\n{base}"
+    want = f"{head}\n\n## Run\n4 km in Z2.\n\n## Bike\n5x5 in Z3.\n\n## Core\nPlank.\n\n{ready}\n\n{base}"
+    for core in (f"{head}\n\nPlank.\n\n{base}",                                               # cut off
+                 f"Why.\n\nFirst advice.\n\nPlank.\n\nReadiness 74/100 · Ready\n\n{base}"):     # shortened
+        assert D._merge_descriptions([("Run", run), ("Bike", bike), ("Core", core)]) == want
+        assert D._merge_descriptions([("Core", core), ("Run", run), ("Bike", bike)]).count("Readiness") == 1
+
+
+def test_descriptions_are_read_without_errors():
+    from coach import dashboard as D
+    class _Api:
+        def get_workout_by_id(self, _): return {"description": "Session.\n\nRea…\n\nBase"}
+    class _Cal: api = _Api()
+    assert D._full_description(_Cal(), {"workoutId": 1}) == "Session.\n\nBase"
+
+
 def test_long_descriptions_drop_whole_parts_never_half_words():
     from coach.calendar import fit, footer, read_description
     from coach.strength import make_strength

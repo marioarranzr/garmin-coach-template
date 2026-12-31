@@ -31,6 +31,7 @@ log = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 
 
+SKIPPED_LINE = "You skipped this session: it's here in case you do it the day after (not planned again)."
 SPARE_LINE = "Spare workout: for one more strength day if you feel like it (not planned)."
 DRAFT_LINE = ("Draft: the coach plans this day the evening before and checks it that morning "
               "with your sleep, recovery and notes.")
@@ -603,7 +604,12 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
             spare_cfg = dict(cfg, garmin=dict(cfg.get("garmin") or {}, workout_prefix=base + " spare"))
             ph0 = ahead[0][1]
             spares = [make_strength(k, ph0, week_index(d, cfg)) for k in ("strength_core", "strength")]
-            G.refresh_spares(api, base, [to_garmin(s, spare_cfg, fit(SPARE_LINE + "\n\n" + (s.brief or s.detail), "")) for s in spares])
+            texts = [(s, SPARE_LINE) for s in spares]
+            for e in skips.pending(ROOT, d, acts):         # what you skipped yesterday, in case you do it today
+                s = moved_sessions.rebuild(e["title"], e.get("meta") or {}, ph0, week_index(d, cfg))
+                if s and s.steps and s.title not in {x.title for x, _ in texts}:
+                    texts.append((s, SKIPPED_LINE))
+            G.refresh_spares(api, base, [to_garmin(s, spare_cfg, fit(line + "\n\n" + (s.brief or s.detail), "")) for s, line in texts])
         except Exception as e:  # noqa: BLE001
             log.warning("Couldn't prepare the spare strength workouts: %s", e)
 

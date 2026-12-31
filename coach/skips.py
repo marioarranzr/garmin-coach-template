@@ -2,10 +2,12 @@
 
 When you write "no bike today", the plan is redone and the ride leaves the Garmin calendar and the watch. The day had
 it planned all the same, so it's kept in `data/coach_log/skipped.json` ("<date>": [{title, meta}]): the dashboard, the
-reviews and the next plans still know, and done the day after it counts as that session done late.
+reviews and the next plans still know, and done the day after it counts as that session done late (it stays planned on its own day, never twice).
+Until then it waits in the watch's workout list ("Coach spare · …").
 """
 from __future__ import annotations
 
+import datetime as dt
 import json
 from pathlib import Path
 
@@ -30,6 +32,9 @@ def write(root: Path, skips: dict) -> None:
 def update(root: Path, day: str, dropped: list[dict], planned: list[str]) -> None:
     """`dropped`: calendar entries that left the day; `planned`: the titles it has now (no longer skipped)."""
     skips = read(root)
+    yesterday = (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+    already = {e["title"] for e in skips.get(yesterday, [])}      # yesterday's skipped session, not one more
+    dropped = [e for e in dropped if e["session"]["title"] not in already]
     before = json.dumps(skips, sort_keys=True)
     gone = {e["title"]: e for e in skips.get(day, []) if e["title"] not in planned}
     gone.update({e["session"]["title"]: {"title": e["session"]["title"], "meta": e.get("meta") or {}} for e in dropped})
@@ -38,9 +43,9 @@ def update(root: Path, day: str, dropped: list[dict], planned: list[str]) -> Non
         write(root, skips)
 
 
-def forget(root: Path, day: str, title: str) -> None:
-    """A skipped session you did after all, on another day: it's shown there."""
+def pending(root: Path, d: dt.date, acts: list[dict]) -> list[dict]:
+    """Skipped on `d` or the day before and not done since: still worth having on the watch."""
     skips = read(root)
-    if any(e["title"] == title for e in skips.get(day, [])):
-        skips[day] = [e for e in skips[day] if e["title"] != title]
-        write(root, skips)
+    done = {(a.get("late_for"), a.get("followed")) for a in acts}
+    return [e for day in (d - dt.timedelta(days=1), d) for e in skips.get(day.isoformat(), [])
+            if (day.isoformat(), e["title"]) not in done]

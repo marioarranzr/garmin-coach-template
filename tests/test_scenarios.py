@@ -1799,7 +1799,10 @@ def test_a_session_you_skip_stays_on_record_as_planned():
         first = engine.run_day(FakeGarmin(d), CFG, d, notes_api=todo, now=dt.datetime(2026, 10, 14, 8), wait_for_sleep=True)
         titles = [s.title for s in first["final"]]
         todo.notes.append(("19:06", "heavy legs, I won't ride today"))
-        engine.run_day(FakeGarmin(d), CFG, d, notes_api=todo, ai_client=FakeClaude(rest),
+        class WithList(FakeGarmin):
+            def get_workouts(self, start, limit): return []
+        engine.run_day(WithList(d), dict(CFG, garmin=dict(CFG.get("garmin") or {}, preview_days=3)), d, notes_api=todo,
+                       ai_client=FakeClaude(rest),
                        now=dt.datetime(2026, 10, 14, 21), wait_for_sleep=True)
         cal = Calendar(FakeGarmin(d), CFG, skips.read(Path(tmp)))
         assert not cal.plan(d) and sorted(e["session"]["title"] for e in cal.planned(d)) == sorted(titles)
@@ -1809,7 +1812,18 @@ def test_a_session_you_skip_stays_on_record_as_planned():
         ride = next(e["session"] for e in cal.planned(d) if e["session"]["sport"] == "bike")
         late = {"date": "2026-10-15", "sport": "bike", "distance_km": 25, "duration_min": ride["duration_min"]}
         tag_followed([late], cal, [d])
-        assert late["followed"] == ride["title"] and late["moved_from"] == "2026-10-14"
+        assert late["followed"] == ride["title"] and late["late_for"] == "2026-10-14" and not late.get("moved_from")
+        rows = D._day_rows(cal, [late], d, 2, d + dt.timedelta(days=1))
+        assert ride["title"] in rows[0]["planned"] and ride["title"] not in rows[1]["planned"]   # planned once, on its day
+        assert rows[1]["done_status"] == ["ok"]
+        # until it's done, it waits in the watch's list; taken out of the next day's plan it isn't skipped twice
+        nxt = d + dt.timedelta(days=1)
+        assert ride["title"] in [e["title"] for e in skips.pending(Path(tmp), nxt, [])]
+        assert ride["title"] not in [e["title"] for e in skips.pending(Path(tmp), nxt, [late])]
+        skips.update(Path(tmp), nxt.isoformat(), [{"session": ride, "meta": {}}], [])
+        assert nxt.isoformat() not in skips.read(Path(tmp))
+        names = [w["workoutName"] for w in FakeGarmin.shared["workouts"].values()]
+        assert f"Coach spare · {ride['title']}" in names, names
         # planned again: no longer skipped
         skips.update(Path(tmp), "2026-10-14", [], titles)
         assert skips.read(Path(tmp)) == {}

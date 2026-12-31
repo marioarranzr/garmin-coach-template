@@ -87,7 +87,7 @@ def facts(cfg: dict, mon: dt.date, acts: list[dict], planned: dict[str, list[dic
                      "done": [{"sport": a["sport"], "name": a.get("name"), "km": a.get("distance_km"),
                                "min": a.get("duration_min"), "avg_hr": a.get("avg_hr"),
                                "stress": load_model.stress(a, cfg), "followed_plan": a.get("followed"),
-                               "done_a_day_late_for": a.get("moved_from")}
+                               "done_a_day_late_for": a.get("moved_from") or a.get("late_for")}
                               for a in done]})
     end = mon + dt.timedelta(days=7)
     start_f, end_f = load_model.fitness(acts, mon, cfg), load_model.fitness(acts, end, cfg)

@@ -83,7 +83,7 @@ def sync(api, cfg: dict, root: Path, now: dt.datetime, notes_api=None, strava_ht
         if not a.get("moved_from") or day not in recent:
             continue
         title, origin = a["followed"], dt.date.fromisoformat(a["moved_from"])
-        old = [e for draft in (False, True) for e in cal.planned(origin, draft=draft) if e["session"]["title"] == title]
+        old = [e for draft in (False, True) for e in cal.plan(origin, draft=draft) if e["session"]["title"] == title]
         if not any(e["session"]["title"] == title for e in cal.plan(day)):
             phase = phase_for(day, cfg)
             meta = (old[0]["meta"] if old else {}) or {"min": round(a["duration_min"])}
@@ -94,6 +94,5 @@ def sync(api, cfg: dict, root: Path, now: dt.datetime, notes_api=None, strava_ht
             G.upload_and_schedule(api, to_garmin(s, cfg, fit(body, footer(phase.describe(), now, True))), day.isoformat())
             out.append(title)
         G.remove_uploaded(api, old)                  # only once it's on its new day
-        skips.forget(root, origin.isoformat(), title)
         move_task(cfg, title, origin, day, api=notes_api)
     return out

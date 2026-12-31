@@ -80,7 +80,9 @@ def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = 
         best = max(((similarity(plan, a), i) for i, a in enumerate(later)), default=(0, -1))
         if best[1] >= 0 and best[0] >= threshold:
             a = later[best[1]]
-            a["followed"], a["match"], a["moved_from"] = plan["title"], best[0], day.isoformat()
+            a["followed"], a["match"] = plan["title"], best[0]
+            # a session you skipped stays planned on its own day (your note took it out); any other moves to today
+            a["late_for" if e.get("skipped") else "moved_from"] = day.isoformat()
             if plan.get("intensity") == "hard":
                 a["plan_hard"] = True
             n += 1

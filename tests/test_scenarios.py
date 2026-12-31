@@ -1785,6 +1785,36 @@ def test_a_checked_day_stays_as_planned_even_after_training():
         assert again["status"] == "done" and "stays as planned" in again["report"]
 
 
+def test_a_session_you_skip_stays_on_record_as_planned():
+    """"No bike today" in a note: the ride leaves the watch, but the day still had it planned."""
+    from coach import dashboard as D, skips
+    from coach.calendar import Calendar
+    from coach.match import tag_followed
+    d = dt.date(2026, 10, 14)                         # Wednesday: a ride (and strength) in the plan
+    rest = {"decision": "rest", "sessions": [{"kind": "rest", "distance_km": None, "minutes": None}],
+            "why": "Heavy legs: rest.", "coach_note": "", "notes_used": ["t0"]}
+    with fresh() as tmp:
+        todo = FakeTodoist([])
+        todo.day = d
+        first = engine.run_day(FakeGarmin(d), CFG, d, notes_api=todo, now=dt.datetime(2026, 10, 14, 8), wait_for_sleep=True)
+        titles = [s.title for s in first["final"]]
+        todo.notes.append(("19:06", "heavy legs, I won't ride today"))
+        engine.run_day(FakeGarmin(d), CFG, d, notes_api=todo, ai_client=FakeClaude(rest),
+                       now=dt.datetime(2026, 10, 14, 21), wait_for_sleep=True)
+        cal = Calendar(FakeGarmin(d), CFG, skips.read(Path(tmp)))
+        assert not cal.plan(d) and sorted(e["session"]["title"] for e in cal.planned(d)) == sorted(titles)
+        row = D._day_rows(cal, [], d, 1, d + dt.timedelta(days=1))[0]
+        assert sorted(row["planned"]) == sorted(titles) and row["status"] == "partial"
+        # done the day after, it counts as that session done late
+        ride = next(e["session"] for e in cal.planned(d) if e["session"]["sport"] == "bike")
+        late = {"date": "2026-10-15", "sport": "bike", "distance_km": 25, "duration_min": ride["duration_min"]}
+        tag_followed([late], cal, [d])
+        assert late["followed"] == ride["title"] and late["moved_from"] == "2026-10-14"
+        # planned again: no longer skipped
+        skips.update(Path(tmp), "2026-10-14", [], titles)
+        assert skips.read(Path(tmp)) == {}
+
+
 def test_a_note_saying_i_can_run_moves_a_run_onto_that_day():
     """"Tomorrow I can run", written Wednesday: Thursday's rest day gets the week's next run."""
     from coach.planner import apply_constraints

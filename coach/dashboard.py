@@ -186,7 +186,7 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
     out = []
     for i in range(days):
         day = start + dt.timedelta(days=i)
-        entries = cal.plan(day) or (cal.plan(day, draft=True) if drafts or day >= today else [])
+        entries = getattr(cal, "planned", cal.plan)(day) or (cal.plan(day, draft=True) if drafts or day >= today else [])
         done = [a for a in acts if a["date"] == day.isoformat()]
         # a session done a day early or late belongs to the day you did it: it's shown there, not on its first day
         gone = {a["followed"] for a in acts if a.get("moved_from") == day.isoformat() and a["date"] != day.isoformat()}
@@ -324,14 +324,15 @@ def _complete_name(cleaned: str, titles: list[str]) -> str:
 
 def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
     today = today or dt.datetime.now().date()
-    from . import strava as S
+    from . import skips, strava as S
+    skipped = skips.read(Path(__file__).resolve().parent.parent)
     chart_start = monday_of(today) - dt.timedelta(weeks=12)
     acts = G.fetch_activities(api, chart_start, today)
     acts = S.merge(acts, S.fetch(chart_start, today))[0]
     try:
         from .match import tag_followed
         from . import moves as moves_log
-        tag_followed(acts, Calendar(api, cfg), [today - dt.timedelta(days=i) for i in range(0, 21)],
+        tag_followed(acts, Calendar(api, cfg, skipped), [today - dt.timedelta(days=i) for i in range(0, 21)],
                      moves=moves_log.read(Path(__file__).resolve().parent.parent))
     except Exception as e:  # noqa: BLE001
         log.warning("Couldn't compare your activities with the plan: %s", e)
@@ -342,7 +343,7 @@ def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
     phase = phase_for(today, cfg)
     P.set_current(P.estimate(cfg, G.fetch_race_predictions(api), wt.get("chronic_km")))
 
-    cal = Calendar(api, cfg)
+    cal = Calendar(api, cfg, skipped)
     _, tpl, dist, bdist = week_parts(today, cfg, wt)
     led = W.ledger(acts, today, tpl, dist, bdist,
                    quality_ok=not (wt.get("return_mode") or wt.get("after_gap")) and phase.name != "transition", include_today=True)
@@ -371,7 +372,7 @@ def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
         if day not in titles_cache:
             try:
                 d = dt.date.fromisoformat(day)
-                titles_cache[day] = [e["session"]["title"] for e in (cal.plan(d) or cal.plan(d, draft=True))]
+                titles_cache[day] = [e["session"]["title"] for e in (cal.planned(d) or cal.plan(d, draft=True))]
             except Exception as e:  # noqa: BLE001 — a nicety
                 log.warning("Couldn't read the plan of %s: %s", day, e)
                 titles_cache[day] = []
@@ -399,7 +400,7 @@ def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
     decisions = []
     for i in range(14):
         day = today - dt.timedelta(days=i)
-        entries = cal.plan(day) or cal.plan(day, draft=True) or []
+        entries = cal.planned(day) or cal.plan(day, draft=True) or []
         day_acts = [a for a in acts if a["date"] == day.isoformat()
                     and ((a.get("distance_km") or 0) > 0 or (a.get("duration_min") or 0) > 0)]
         planned_titles = [e["session"]["title"] for e in entries] if entries else ["Rest"]

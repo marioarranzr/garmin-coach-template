@@ -142,8 +142,9 @@ def session_from(title: str, meta: dict | None = None, km: float | None = None) 
 class Calendar:
     """The coach's workouts in your Garmin calendar, read on demand and cached."""
 
-    def __init__(self, api, cfg: dict):
+    def __init__(self, api, cfg: dict, skips: dict | None = None):
         self.api = api
+        self.skips = skips or {}                       # sessions you skipped, by day (see skips.py)
         base = (cfg.get("garmin") or {}).get("workout_prefix", "Coach")
         self.prefix = base + " ·"
         self.draft_prefix = base + " draft ·"
@@ -197,6 +198,16 @@ class Calendar:
                 "session": session_from(title[len(prefix):].strip(), meta, km),
             })
         return out
+
+    def planned(self, day: dt.date, draft: bool = False) -> list[dict]:
+        """`plan`, plus the sessions that day had and you skipped (no longer in Garmin)."""
+        out = self.plan(day, draft)
+        if draft:
+            return out
+        titles = {e["session"]["title"] for e in out}
+        return out + [{"name": f"{self.prefix} {s['title']}", "workoutId": None, "scheduleId": None, "skipped": True,
+                       "meta": dict(s.get("meta") or {}), "session": session_from(s["title"], dict(s.get("meta") or {}))}
+                      for s in self.skips.get(day.isoformat(), []) if s["title"] not in titles]
 
     def active_since(self, start: dt.date, end: dt.date) -> bool:
         """Whether the coach put any workout in the calendar between start and end."""

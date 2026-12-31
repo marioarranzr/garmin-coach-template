@@ -51,7 +51,7 @@ def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = 
     missed: list[tuple[dt.date, dict]] = []          # planned sessions nothing matched on their own day
     ahead = max(days) + dt.timedelta(days=1) if days else None     # tomorrow's session, in case you did it today
     for day in [*days, *([ahead] if ahead else [])]:
-        entries = cal.plan(day) or (cal.plan(day, draft=True) if day == ahead else [])
+        entries = getattr(cal, "planned", cal.plan)(day) or (cal.plan(day, draft=True) if day == ahead else [])
         if not entries:
             continue
         today_acts = [a for a in acts if a["date"] == day.isoformat() and not a.get("followed")]

@@ -58,7 +58,7 @@ def sync(api, cfg: dict, root: Path, now: dt.datetime, notes_api=None, strava_ht
     from .calendar import Calendar, fit, footer
     from .match import tag_followed
     from .notes import move_task
-    from . import thresholds
+    from . import skips, thresholds
     from .planner import phase_for, set_ftp, set_venues, week_index
     from .strength import set_loads
     from .workouts import to_garmin
@@ -72,7 +72,7 @@ def sync(api, cfg: dict, root: Path, now: dt.datetime, notes_api=None, strava_ht
                       S.fetch(since, today, **({"http": strava_http} if strava_http else {})))
     if not any(a["date"] >= recent[0].isoformat() for a in acts):
         return []
-    cal, log_ = Calendar(api, cfg), read(root)
+    cal, log_ = Calendar(api, cfg, skips.read(root)), read(root)
     before = dict(log_)
     tag_followed(acts, cal, [today - dt.timedelta(days=i) for i in (3, 2, 1, 0)], moves=log_)
     if log_ != before:
@@ -83,7 +83,7 @@ def sync(api, cfg: dict, root: Path, now: dt.datetime, notes_api=None, strava_ht
         if not a.get("moved_from") or day not in recent:
             continue
         title, origin = a["followed"], dt.date.fromisoformat(a["moved_from"])
-        old = [e for draft in (False, True) for e in cal.plan(origin, draft=draft) if e["session"]["title"] == title]
+        old = [e for draft in (False, True) for e in cal.planned(origin, draft=draft) if e["session"]["title"] == title]
         if not any(e["session"]["title"] == title for e in cal.plan(day)):
             phase = phase_for(day, cfg)
             meta = (old[0]["meta"] if old else {}) or {"min": round(a["duration_min"])}
@@ -94,5 +94,6 @@ def sync(api, cfg: dict, root: Path, now: dt.datetime, notes_api=None, strava_ht
             G.upload_and_schedule(api, to_garmin(s, cfg, fit(body, footer(phase.describe(), now, True))), day.isoformat())
             out.append(title)
         G.remove_uploaded(api, old)                  # only once it's on its new day
+        skips.forget(root, origin.isoformat(), title)
         move_task(cfg, title, origin, day, api=notes_api)
     return out

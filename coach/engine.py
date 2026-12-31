@@ -13,6 +13,7 @@ from .adjust import adjust
 from . import paces as P
 from . import week as W
 from . import load as load_model
+from . import skips
 from .planner import (WEEKDAYS, run_override, Session, compute_week_target, history_start, set_swim_capacity, swim_capacity, week_parts, key_day, key_session, learn_long_day, monday_of,
                       phase_for, plan_day,
                       planned_run_km, run_distribution, template_for, week_index, weekly_run_km)
@@ -192,7 +193,7 @@ def coach_plan_for(api, cfg: dict, day: dt.date, notes_api=None) -> list[dict]:
 def planned_on(day: dt.date, calendar: Calendar, active: bool, acts: list[dict], cfg: dict) -> list[dict]:
     """What the coach planned for a past day: read from your Garmin calendar.
     Days before the coach was used (or never uploaded) fall back to the base plan."""
-    found = calendar.plan(day) or calendar.plan(day, draft=True)   # a draft if it never planned that day
+    found = calendar.planned(day) or calendar.plan(day, draft=True)   # a draft if it never planned that day
     if found:
         return [e["session"] for e in found]
     if active:
@@ -228,7 +229,7 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
                 log.warning("Moved “%s” to the day you did it.", title)
         except Exception as e:  # noqa: BLE001
             log.warning("Couldn't move a session to the day you did it: %s", e)
-    calendar = Calendar(api, cfg)
+    calendar = Calendar(api, cfg, skips.read(ROOT))
     today_cal = calendar.day(d) or coach_plan_for(api, cfg, d, notes_api)       # a rest day lives in Todoist
     checked = bool(today_cal) and all(e["meta"].get("at") and not e["meta"].get("eve") for e in today_cal)
     planned_sleep = all(e["meta"].get("sr", 1) for e in today_cal)
@@ -522,6 +523,15 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     kept = [e for e in today_cal if e["session"].get("sport") in done_sports]
     uploads = []
     if upload:
+        if checked and not evening:
+            # today had them planned and a note of yours takes them out: they stay on record as skipped (not when the
+            # coach took them out for a check-in, nor when another session of that sport takes their place)
+            now_planned = [s.title for s in final]
+            left = [] if any(n.get("checkin") for n in new_notes) else [
+                e for e in today_cal if e not in kept and e["session"]["kind"] != "rest"
+                and e["session"]["title"] not in now_planned
+                and e["session"].get("sport") not in {s.sport for s in final}]
+            skips.update(ROOT, d.isoformat(), left, now_planned)
         G.remove_uploaded(api, [e for e in today_cal if e not in kept])
         uploads += [dict(e, kept=True) for e in kept]
         if not plan_tasks_on(cfg, notes_api):
@@ -695,7 +705,7 @@ def notes_history(entries: list[dict], calendar: Calendar, acts: list[dict], d: 
         if e["date"] >= d.isoformat():
             continue
         prev = (dt.date.fromisoformat(e["date"]) - dt.timedelta(days=1)).isoformat()
-        plan = calendar.plan(dt.date.fromisoformat(e["date"]))
+        plan = calendar.planned(dt.date.fromisoformat(e["date"]))
         out.append({"date": e["date"], "time": e.get("time"), "note": e["text"],
                     "trained_that_day": trained(e["date"]), "trained_day_before": trained(prev),
                     "readiness": next((p["meta"].get("r") for p in plan if p["meta"].get("r") is not None), None),

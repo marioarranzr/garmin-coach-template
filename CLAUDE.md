@@ -75,6 +75,7 @@ and ntfy (notifications). Runs on GitHub Actions (`.github/workflows/coach.yml`)
 - Soleus in every strength session: seated calf raise with the bar (core, `strength.loads.seated_calf`, +2/+4 kg in weeks 2-3) and bent-knee single-leg calf raise (lower body). With `easy_runs_only` the standing one is on the flat floor without weight.
 - Strength exercises rotate by week (`strength._pick`); `hold` freezes reps and weight only, not the exercises.
 - A session done a day early counts, also against tomorrow's draft; remembered in `data/coach_log/moves.json`. `moves.sync` (start of every planning run) moves it to the day it was done in Garmin and Todoist (a day late too), so web, Garmin and Todoist show the same. Early matches only against drafts: a plan already made knew about the day before.
+- Skipped sessions (`coach/skips.py`): what a note takes out of a day already checked leaves Garmin but stays in `data/coach_log/skipped.json`; `Calendar.planned` adds it, so the web, reviews and next plans show the day as it was planned. Done the day after, it counts as done late.
 - AI budget: about $0.05 a run at most (Mario). Each run's report lists every AI call and its cost.
 - Rest days: no Garmin workout (marked in Todoist).
 

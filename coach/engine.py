@@ -363,9 +363,9 @@ def run_day(api, cfg: dict, d: dt.date, upload: bool = True, wait_for_sleep: boo
     c = dict(cfg.get("_constraints") or {})
     for when, sports in (cfg.get("day_plan") or {}).items():          # config: a day's sports, set by hand (like run_override)
         when = when if isinstance(when, dt.date) else dt.date.fromisoformat(str(when))
-        if not any(e.get("date") == when for e in c.get("day_plan") or []):
-            c["day_plan"] = list(c.get("day_plan") or []) + [{"date": when, "sports": list(sports)}]
-            cfg = dict(cfg, _constraints=c, _today=d)
+        # it wins over what an earlier note asked for that day
+        c["day_plan"] = [e for e in c.get("day_plan") or [] if e.get("date") != when] + [{"date": when, "sports": list(sports)}]
+        cfg = dict(cfg, _constraints=c, _today=d)
     new_choice = next((e["sports"] for e in c.get("day_plan") or [] if e.get("date") == d), None)
     if new_choice is None:
         # no new note about this day: the sports you chose earlier (kept in the calendar) still stand

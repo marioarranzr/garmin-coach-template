@@ -257,11 +257,13 @@ def _button(day: dict, cards: list[dict]) -> str:
     for a in day.get("recorded", []):
         if a["status"]:
             continue
-        label = " · ".join(filter(None, [a["name"], actual_metrics(a)]))
+        metrics = actual_metrics(a)
+        sport = SPORTS.get(a["sport"], a["sport"].title())
+        label = f"{sport} · {metrics}" if metrics else sport
         labels.append("Extra activity: " + label)
         glyph = _activity_icon(a)
         added.append(f'<span title="{escape(label)}">{glyph}</span>')
-        full.append(f'<span class="row extra-activity">{glyph}{escape(label)}<span aria-hidden="true">+</span></span>')
+        full.append(f'<span class="row extra-activity">{glyph}{escape(metrics)}<span aria-hidden="true">+</span></span>')
     extras = f'<span class="added">{"".join(added)}</span>' if added else ""
     label = ", ".join([date.strftime("%A %d %B"), *labels])
     return (f'<button class="day" data-pick="{date}" aria-pressed="{str(day["is_today"]).lower()}" '

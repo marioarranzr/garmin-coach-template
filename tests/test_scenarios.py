@@ -2059,7 +2059,7 @@ def test_dashboard_shows_each_activity_with_actual_measurements():
     assert "Matched plan" in page and "Partial match" in page and "Other activity" in page
     picker = T._button(row, T._cards(row))
     assert picker.count("extra-activity") == 1 and picker.count('class="added"') == 1
-    assert "Elliptical &lt;easy&gt;" in picker and "Pool Swim" not in picker and "Strength &amp; core" not in picker
+    assert "Elliptical &lt;easy&gt;" not in picker and "Pool Swim" not in picker and "Strength &amp; core" not in picker
     for view in (page, D._week_row(row)):
         assert "600 m · 13 min" in view and "30 min" in view and "6 min" in view
         assert "Elliptical &lt;easy&gt;" in view and "<easy>" not in view
@@ -2093,6 +2093,16 @@ def test_dashboard_colours_individual_sessions_and_leaves_open_workouts_neutral(
     assert not row["partial"]  # an activity matched elsewhere cannot count twice
 
 
+def test_extra_run_shows_only_metrics_in_the_picker():
+    from coach import dashboard as D, today_view as T
+    run = D._recorded_activity(dict(sport="run", name="City Park Run", distance_km=7, duration_min=38))
+    row = dict(date="2026-10-15", planned=[], is_today=False, recorded=[run])
+    picker = T._button(row, T._cards(row))
+    assert "City Park Run" not in picker and "City Park Run" in T._recorded(row)
+    assert "Extra activity: Running · 7 km · 38 min" in picker and "#icon-run" in picker
+    assert re.sub(r"<[^>]+>", "", picker.split('class="row extra-activity">')[1]) == "7 km · 38 min+"
+
+
 def test_extra_elliptical_below_a_matched_swim():
     from coach import dashboard as D, today_view as T
     swim = "Technique swim 800 m"
@@ -2101,7 +2111,8 @@ def test_extra_elliptical_below_a_matched_swim():
                          D._recorded_activity(dict(sport="other", type="elliptical", name="Gym", duration_min=30))])
     picker = T._button(row, T._cards(row))
     assert picker.index("#icon-swim") < picker.index('class="added"') < picker.index("#icon-elliptical")
-    assert picker.count("#icon-elliptical") == 2 and "Gym · 30 min" in picker
+    assert picker.count("#icon-elliptical") == 2 and "Gym" not in picker
+    assert "Elliptical · 30 min" in picker and "</span>30 min<span" in picker
     assert "Pool Swim" not in picker and "outcome-done" in picker
     row["recorded"].pop()
     assert 'class="added"' not in T._button(row, T._cards(row))

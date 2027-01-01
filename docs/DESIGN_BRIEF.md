@@ -10,7 +10,11 @@ embedded once per HTML export.
 
 The day picker sits beside the session at 940px and above. On smaller screens
 it becomes a seven-day strip above the workout so it stays put as days change.
-Plan and Done switch between scheduled sessions and recorded activities. Selecting another day hides the
+At each screen width, the illustrated tile fits the tallest workout in the
+week. Other sessions, notes and expanded instructions appear below the tile.
+The plan shows a green check for each completed session, an orange half-circle
+for a partial match and an orange dash for a past required session with no match.
+Pending workouts stay neutral. Selecting another day hides the
 morning metrics. At midnight the picker returns to the current date. A stale
 snapshot keeps its warning until the page is refreshed.
 

@@ -2044,11 +2044,56 @@ def test_dashboard_shows_each_activity_with_actual_measurements():
     row = D._day_rows(Calendar(FakeGarmin(day), CFG), activities, day, 1, day)[0]
     assert [a["name"] for a in row["recorded"]] == ["Pool Swim", "Elliptical <easy>", "Strength & core"]
     page = T.plan({"this_week": [row], "upcoming": []})
-    assert 'data-mode="done"' in page and "49 min total" in page
+    assert 'data-mode=' not in page and "49 min total" in page
     assert "Matched plan" in page and "Partial match" in page and "Other activity" in page
     for view in (page, D._week_row(row)):
         assert "600 m · 13 min" in view and "30 min" in view and "6 min" in view
         assert "Elliptical &lt;easy&gt;" in view and "<easy>" not in view
+
+
+def test_dashboard_colours_individual_sessions_and_leaves_open_workouts_neutral():
+    from coach import dashboard as D, match, today_view as T
+    from coach.calendar import session_from
+    date = dt.date(2026, 10, 15)
+    titles = ["Easy run 5 km", "Recovery spin 40'", "Strength & core 30'", "Technique swim 800 m (optional)"]
+
+    class Cal:
+        def plan(self, d, draft=False):
+            return [{"session": session_from(t)} for t in titles] if d == date else []
+
+    acts = [dict(date=str(date), sport="run", distance_km=5, duration_min=27),
+            dict(date=str(date), sport="bike", duration_min=20),
+            dict(date=str(date), sport="other", duration_min=30)]
+    match.tag_followed(acts, Cal(), [date])
+    for today, strength in [(date, ""), (date + dt.timedelta(days=1), "missing")]:
+        row = D._day_rows(Cal(), acts, date, 1, today)[0]
+        cards = T._cards(row)
+        states = {c["sport"]: c["state"] for c in cards}
+        assert states == {"run": "done", "bike": "partial", "strength": strength, "swim": ""}
+        for view in (T._button(row, cards), D._week_row(row)):
+            assert "outcome-done" in view and "outcome-partial" in view
+            assert ("outcome-missing" in view) == bool(strength)
+            assert "data-mode" not in view
+    acts[1]["followed"] = "Another ride"
+    row = D._day_rows(Cal(), acts, date, 1, date)[0]
+    assert not row["partial"]  # an activity matched elsewhere cannot count twice
+
+
+def test_log_only_offers_elliptical_when_recorded():
+    from coach import dashboard as D, strava
+    date = dt.date(2026, 10, 15)
+    button = 'class="filter-btn" data-sport="elliptical"'
+    with fresh():
+        api = FakeGarmin(date)
+        api.acts.append(act(str(date), "indoor_cardio", 0, 25))
+        assert button not in D.render_html(D.build_data(api, CFG, date))
+        api.acts.append(dict(act(str(date), "elliptical", 0, 30), activityName="Gym"))
+        data = D.build_data(api, CFG, date)
+        page = D.render_html(data)
+        assert page.count(button) == 1 and page.count('class="act-row" data-sport="elliptical"') == 1
+        assert D._log_sport(strava.normalize({"sport_type": "Elliptical", "name": "Gym"})) == "elliptical"
+        assert D._log_sport({"sport": "other", "name": "Elíptica"}) == "elliptical"
+        assert D._log_sport({"sport": "run", "name": "Elliptical"}) == "run"
 
 
 def test_the_coach_is_told_what_you_asked_for_and_you_are_told_what_it_understood():

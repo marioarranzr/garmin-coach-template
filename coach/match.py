@@ -63,7 +63,9 @@ def tag_followed(acts: list[dict], cal, days: list[dt.date], threshold: float = 
                 continue
             best = max(((similarity(plan, a), i) for i, a in enumerate(today_acts)), default=(0, -1))
             if best[1] >= 0 and best[0] > 0 and not today_acts[best[1]].get("plan_score"):
-                today_acts[best[1]]["plan_score"] = best[0]          # for "52 % of the plan" on the Week tab
+                # Keep a partial score tied to its session on multi-workout days.
+                today_acts[best[1]]["plan_score"] = best[0]
+                today_acts[best[1]]["plan_title"] = plan["title"]
             if best[0] >= threshold:
                 a = today_acts.pop(best[1])
                 a["followed"], a["match"] = plan["title"], best[0]

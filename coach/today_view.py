@@ -51,9 +51,40 @@ def plan_changes(day: dict) -> str:
             f'<p>Removed from the original plan</p><ul>{items}</ul></details>')
 
 
+# Only a completed day's snapshot can tell us a session wasn't logged.
+# A page left open overnight mustn't turn yesterday's pending workouts into misses.
+_OUTCOMES = {"done": ("✓", "Done"), "partial": ("◐", "Partial"), "missing": ("–", "Not logged")}
+
+
+def _outcome(day: dict, title: str, session: dict) -> str:
+    if title in day.get("followed", []):
+        return "done"
+    if title in day.get("partial", []):
+        return "partial"
+    if (day.get("is_past") and not session.get("optional") and session.get("kind") != "rest"
+            and not day.get("projected") and not day.get("draft")):
+        return "missing"
+    return ""
+
+
+def _mark(state: str) -> str:
+    if not state:
+        return ""
+    symbol, label = _OUTCOMES[state]
+    return f'<span class="result" title="{label}" aria-label="{label}">{symbol}</span>'
+
+
+def plan_label(day: dict, title: str) -> str:
+    session = day.get("sessions", {}).get(title) or session_from(title)
+    state = _outcome(day, title, session)
+    if not state:
+        return escape(title)
+    return f'<span class="outcome-{state}">{escape(title)} {_mark(state)}</span>'
+
+
 def _cards(day: dict) -> list[dict]:
     cards = []
-    for title in active_titles(day):
+    for position, title in enumerate(active_titles(day)):
         s = day.get("sessions", {}).get(title) or session_from(title)
         sport = s["sport"] if s["sport"] in SPORTS else "other"
         if s["kind"] == "rest":
@@ -72,27 +103,28 @@ def _cards(day: dict) -> list[dict]:
             metrics.append(f"{'≈ ' if km else ''}{minutes:g} min")
         if s.get("zone"):
             metrics.append(f"Zone {s['zone']}")
-        badge = ("Done" if title in day.get("followed", []) else "Optional" if s.get("optional") else "")
-        cards.append(dict(name=name, sport=sport, metrics=metrics, text=s.get("text", ""), badge=badge,
-                          minutes=minutes, optional=s.get("optional"), distance=bool(km)))
+        state = _outcome(day, title, s)
+        badge = _OUTCOMES[state][1] if state else "Optional" if s.get("optional") else ""
+        cards.append(dict(name=name, sport=sport, metrics=metrics, text=s.get("text", ""), badge=badge, state=state,
+                          position=position, minutes=minutes, optional=s.get("optional"), distance=bool(km)))
     if not cards:
         missing = day.get("unavailable")
         cards.append(dict(name="Plan unavailable" if missing else "Rest day", sport="other" if missing else "rest",
-                          metrics=["Check Garmin"] if missing else ["No workout scheduled"], text="", badge=""))
+                          metrics=["Check Garmin"] if missing else ["No workout scheduled"], text="", badge="", state=""))
     # The next required session takes precedence over optional or finished ones.
-    cards.sort(key=lambda c: (c["badge"] == "Done", bool(c.get("optional"))))
+    cards.sort(key=lambda c: (c["state"] == "done", bool(c.get("optional"))))
     return cards
 
 
 def _summary(day: dict, cards: list[dict]) -> str:
-    if cards and all(c["badge"] == "Done" for c in cards):
+    if cards and all(c["state"] == "done" for c in cards):
         return "Completed"
     if day.get("projected"):
         return "Projected"
     if day.get("draft"):
         return "Draft"
     if len(cards) > 1:
-        done = sum(c["badge"] == "Done" for c in cards)
+        done = sum(c["state"] == "done" for c in cards)
         if done:
             return f"{done} of {len(cards)} done"
         if all(c.get("minutes") and not c.get("optional") for c in cards):
@@ -106,14 +138,14 @@ def _hero(card: dict, key: str) -> str:
     sport = card["sport"]
     rider = {"bike": '<use href="#rider"/>', "run": '<use href="#runner"/>'}.get(sport, "")
     numbers = '<i class="sep"></i>'.join(f'<span>{escape(v)}</span>' for v in card["metrics"])
-    if card["badge"] == "Done":
+    if card["state"] in ("done", "partial"):
         numbers = f'<small>Planned</small>{numbers}' if numbers else ""
-    badge = " · " + card["badge"] if card["badge"] else ""
+    badge = f'<span class="outcome-{card["state"] or "pending"}">· {card["badge"]}</span>' if card["badge"] else ""
     action = ""
     if card["text"]:
         action = (f'<button class="action" aria-controls="{key}" aria-expanded="false">Workout details'
                   f'<span class="chev">{icon("down")}</span></button>')
-    return (f'<div class="hero tone-{sport}">'
+    return (f'<div class="plan hero tone-{sport}">'
             '<svg class="art" viewBox="0 0 720 300" preserveAspectRatio="none" aria-hidden="true">'
             f'<use href="#alpine"/>{rider}</svg>'
             f'<div class="focus"><div class="row sport">{icon(sport)}{SPORTS[sport]}{badge}</div>'
@@ -123,7 +155,7 @@ def _hero(card: dict, key: str) -> str:
 
 def _extra(card: dict) -> str:
     sport = card["sport"]
-    badge = f' <small>{card["badge"]}</small>' if card["badge"] else ""
+    badge = f' <small class="outcome-{card["state"] or "pending"}">{card["badge"]}</small>' if card["badge"] else ""
     row = (f'<span class="tile">{icon(sport)}</span><b>{escape(card["name"])}{badge}</b>'
            f'<span class="time">{escape(" · ".join(card["metrics"]))}</span>')
     cls = f'row second tone-{sport}'
@@ -177,41 +209,31 @@ def _day(day: dict, cards: list[dict]) -> str:
             and not day.get("is_past")):
         short = re.split(r"(?<=[.!?])\s+", first, maxsplit=1)[0]
         cue = f'<div class="cue">{icon("note")}<p><strong>Coach</strong> &nbsp;{escape(short)}</p></div>'
+    extras = f'<div class="extras">{more}{cue}{plan_changes(day)}</div>' if more or cue or day.get("removed") else ""
     return (f'<article data-only="{date}"{"" if day["is_today"] else " hidden"}>'
             f'<div class="row spread head"><h2><span class="relative">{title}</span>'
             f'<span class="date"><span class="weekday">{date:%a}, </span>{date.day} {date:%b}</span></h2><span class="{meta}">{summary}</span></div>'
-            f'<div class="plan">{_hero(cards[0], f"work-{date}")}{more}{cue}{plan_changes(day)}</div>'
+            f'{_hero(cards[0], f"work-{date}")}{extras}'
             f'{_recorded(day)}</article>')
 
 
 def _button(day: dict, cards: list[dict]) -> str:
     date = dt.date.fromisoformat(day["date"])
-    mini, full = [], []
-    for c in cards:
-        mark = f'<span class="tone-{c["sport"]}">{icon(c["sport"])}</span>'
-        mini.append(mark)
-        full.append(f'<span class="row">{mark}{escape(c["name"])}{" (optional)" if c.get("optional") else ""}</span>')
-    summary = _summary(day, cards)
-    status = icon("check") if summary == "Completed" else ""
-    actual = day.get("recorded", [])
-    icons = "".join(_activity_icon(a) for a in actual)
-    minutes = sum(a["duration_min"] for a in actual)
-    if minutes >= 1:
-        icons += f'<small>{minutes:.0f} min</small>'
-    rows = "".join(f'<span class="row">{_activity_icon(a)}<span>{escape(a["name"])}</span>'
-                   f'<small>{actual_metrics(a)}</small></span>' for a in actual)
-    if not actual:
-        rows = '<span class="empty-log">No activities recorded</span>'
-    overview = ", ".join(f'{a["name"]} {actual_metrics(a)}' for a in actual) or "No activities recorded"
-    recorded_label = escape(f'{date:%A %d %B}, {overview}')
-    titles = active_titles(day) or [cards[0]["name"]]
-    label = ", ".join([date.strftime("%A %d %B"), *titles, summary]).strip(", ")
+    mini, full, labels = [], [], []
+    # Keep the original order in the picker even as the next session changes.
+    for c in sorted(cards, key=lambda card: card.get("position", 0)):
+        state = c["state"]
+        result = _mark(state)
+        name = c["name"] + (" (optional)" if c.get("optional") else "")
+        label = name + (f' · {c["badge"]}' if state else "")
+        labels.append(label)
+        sport = icon(c["sport"])
+        mini.append(f'<span class="outcome-{state or "pending"}" title="{escape(label)}">{sport}{result}</span>')
+        full.append(f'<span class="row outcome-{state or "pending"}">{sport}{escape(name)}{result}</span>')
+    label = ", ".join([date.strftime("%A %d %B"), *labels])
     return (f'<button class="day" data-pick="{date}" aria-pressed="{str(day["is_today"]).lower()}" '
-            f'aria-label="{escape(label)}" data-plan="{escape(label)}" data-done="{recorded_label}">'
-            f'<span class="dow">{date:%a}</span><span class="num">{date.day}</span>'
-            f'<span class="mini schedule">{"".join(mini)}</span><span class="long schedule">{"".join(full)}</span>'
-            f'<span class="status schedule">{status}</span>'
-            f'<span class="mini log">{icons or "—"}</span><span class="long log">{rows}</span></button>')
+            f'aria-label="{escape(label)}"><span class="dow">{date:%a}</span><span class="num">{date.day}</span>'
+            f'<span class="mini">{"".join(mini)}</span><span class="long">{"".join(full)}</span></button>')
 
 
 def plan(data: dict) -> str:
@@ -224,12 +246,11 @@ def plan(data: dict) -> str:
             cards = _cards(day)
             pages.append(_day(day, cards))
             buttons.append(_button(day, cards))
+        start, end = (dt.date.fromisoformat(d["date"]) for d in (week[0], week[-1]))
         hidden = "" if any(d["is_today"] for d in week) else " hidden"
         rails.append(f'<div class="week"{hidden}><div class="row spread head"><h2>This week</h2>'
-                     '<button class="jump" hidden aria-label="Back to today">↩ Today</button>'
-                     '<div class="modes row" role="group" aria-label="Week view">'
-                     '<button data-mode="plan" aria-pressed="true">Plan</button>'
-                     '<button data-mode="done" aria-pressed="false">Done</button></div></div>'
+                     f'<span class="meta">{start.day} {start:%b} – {end.day} {end:%b}</span>'
+                     '<button class="jump" hidden aria-label="Back to today">↩ Today</button></div>'
                      f'<div class="rail" role="group" aria-label="Choose a training day">{"".join(buttons)}</div></div>')
     return (ART + '<div class="main" aria-live="polite">' + "".join(pages)
             + '<p id="no-day" hidden>No plan for today yet. Update the dashboard to check again.</p></div>'

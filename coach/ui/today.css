@@ -1,7 +1,16 @@
+html{scrollbar-gutter:stable}
 #today .row{display:flex;align-items:center;gap:8px}
 #today .spread{justify-content:space-between}
 #today .layout{display:grid;gap:22px;grid-template-areas:"week" "main" "health";grid-template-columns:minmax(0,1fr)}
-#today .main{grid-area:main}
+#today .main{grid-area:main;position:relative}
+/* Measure the week's natural title heights at the current width without showing hidden pages. */
+#today .main.measuring article[hidden]{display:block!important;position:absolute;inset:0 0 auto;visibility:hidden}
+#today .main:not(.measuring) .hero{min-height:var(--tile-height,var(--tile-min))}
+#today .extras,#today article>.steps{margin-top:10px;background:var(--s1);border-radius:14px;overflow:hidden}
+#today .extras>:first-child,#today .extras>:first-child>summary{border-top:0}
+#today .extras>:last-child,#today .extras>:last-child>summary{border-bottom:0}
+#today article>.steps{border:1px solid var(--border)}
+
 #today .week{grid-area:week}
 #today .health{grid-area:health}
 #today .head{margin-bottom:12px;gap:5px;min-height:27px}
@@ -9,7 +18,7 @@
 #today .date{font-size:14px;font-weight:450;letter-spacing:-.01em;color:var(--muted);margin-left:7px}
 #today .meta{color:var(--muted);font-size:13px;font-weight:500}
 #today .plan{border-radius:18px;overflow:hidden;background:var(--s1);box-shadow:0 0 0 1px #ffffff0a}
-#today .hero{background:#17232d;position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:272px;padding:30px}
+#today .hero{background:#17232d;position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;--tile-min:272px;min-height:var(--tile-min);padding:30px}
 #today .art{height:100%;width:100%;position:absolute;inset:0;z-index:-3}
 #today .hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#121b24 0%,#111b24f5 19%,#111c29c4 40%,#111c2988 52%,#121b2410 67%,transparent);z-index:-1}
 #today .sport{font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:730;color:var(--tone)}
@@ -39,7 +48,7 @@
 #today .day .num{font-size:18px;color:var(--fg);font-weight:590;line-height:1.2}
 #today .day .mini{display:flex;gap:3px;margin-top:3px;align-items:center}
 #today .mini svg.ico{width:19px;height:19px}
-#today .day .long,#today .day .status{display:none}
+#today .day .long{display:none}
 #today .vitals{display:grid;grid-template-columns:repeat(3,1fr);background:var(--s1);border:1px solid var(--border);border-radius:16px;padding:18px 0;row-gap:20px}
 #today .metric{padding:0 0 0 20px}
 #today .metric:not(:nth-child(3n+1)){border-left:1px solid #303842}
@@ -49,7 +58,7 @@
 #today .metric small{font-size:16px;letter-spacing:0;font-weight:450;color:var(--muted)}
 @media(min-width:940px){
  #today .layout{grid-template-columns:minmax(0,1.95fr) minmax(302px,1fr);grid-template-areas:"main week" "health week";gap:22px 28px}
- #today .hero{min-height:298px}
+ #today .hero{--tile-min:298px}
  #today h1{font-size:clamp(39px,4.4vw,50px)}
  #today .rail{display:flex;flex-direction:column;gap:3px}
  #today .day{flex-direction:row;gap:7px;background:none;border:1px solid transparent;padding:10px;min-height:75px;text-align:left}
@@ -58,14 +67,12 @@
  #today .day .mini{display:none}
  #today .day .long{display:flex;flex-direction:column;flex:1;gap:4px;color:var(--fg);font-size:14px;font-weight:520}
  #today .day .long svg.ico{width:18px;height:18px}
- #today .day .status{display:block;width:18px;color:var(--mint)}
- #today .day .status svg.ico{width:17px;height:17px}
  #today .day:not([aria-pressed=true]):not(:last-child){border-bottom-color:var(--border);border-radius:0}
 }
 @media(max-width:570px){
- #today .hero{min-height:258px;padding:20px 16px}
+ #today .hero{--tile-min:258px;padding:20px 16px}
  #today .hero:before{background:linear-gradient(90deg,#101a24fb,#111b24c0 43%,#111c2900 75%),linear-gradient(0deg,#111b2480,transparent 48%)}
- #today h1{font-size:clamp(32px,9.5vw,44px);max-width:5.1em;margin:10px 0 8px}
+ #today h1{font-size:clamp(32px,9.5vw,44px);max-width:6em;margin:10px 0 8px}
  #today .sport{font-size:11px}
  #today .numbers{font-size:18px;gap:8px}
  #today .numbers span:last-child{font-size:16px}
@@ -118,18 +125,30 @@
 #today .tone-swim .art{filter:hue-rotate(185deg)}
 #today .tone-strength .art{filter:hue-rotate(245deg)}
 #today .tone-rest .art{filter:saturate(.65)}
-#today .day .ico{color:var(--tone,var(--ok))}
 #today .focus{max-width:66%;overflow-wrap:anywhere}
 #today .plan,#today .day{overflow-wrap:anywhere}
 #today .numbers{flex-wrap:wrap;row-gap:2px;line-height:1.25}
 #today .numbers span{white-space:nowrap}
 #today .numbers span:first-child{font-size:inherit;font-weight:inherit}
 #today .second .time{max-width:40%;text-align:right}
-#today .second small{color:var(--tone);font-size:13px;display:block}
+#today .second small{color:var(--result,var(--tone));font-size:13px;display:block}
 #today .steps{white-space:pre-line;line-height:1.6}
 
 #today .mini{flex-wrap:wrap;justify-content:center}
-#today .day .long .row{text-align:left;min-width:0}
+#today .day .long .row{text-align:left;min-width:0;color:var(--result,var(--fg))}
+#today .day .long .ico{color:var(--result,var(--muted))}
+#today .day .long .result{margin-left:auto}
+#today .sport{flex-wrap:wrap;row-gap:1px}
+#today .sport span{color:var(--result,var(--tone))}
+.outcome-done{--result:var(--ok)}
+.outcome-partial,.outcome-missing{--result:var(--accent)}
+#week .day-session span[class^="outcome-"]{color:var(--result)}
+.result{color:var(--result);font-size:16px;font-weight:650;line-height:1}
+#today .day .mini>span{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--result,var(--muted))}
+#today .day .mini{align-items:flex-start;min-height:32px}
+#today .day .mini .result{font-size:13px}
+#today .day .mini:has(>:nth-child(3)){gap:0}
+#today .rail .day .mini:has(>:nth-child(3)) svg.ico{width:clamp(10px,calc((100vw - 80px)/21),15px);height:15px}
 #today .health .strip{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
 #today .health .empty-note{margin-top:12px}
 #today .head h2{display:flex;flex-wrap:wrap;align-items:baseline}
@@ -153,19 +172,9 @@
 
 
 /* The day picker stays in the same place as the selected day's content changes. */
-#today .modes{padding:3px;gap:2px;background:var(--s1);border-radius:10px}
-#today .modes button{padding:7px 12px;border-radius:7px;color:var(--muted);font-size:13px;font-weight:600}
-#today .modes button[aria-pressed=true]{color:var(--fg);background:#333d47}
-#today .modes button[aria-pressed=true][data-mode=done]{color:var(--ok);background:#233932}
-#today:not(.show-done) .day .log,#today.show-done .day .schedule{display:none}
-#today .day .long.log small{margin-left:auto;flex:none;color:var(--ink2);font-size:12px;white-space:nowrap}
-#today .day .mini.log small{flex-basis:100%;font-size:10px;letter-spacing:-.04em;color:var(--ink2);text-align:center}
-#today .day .log .row{gap:6px}
 #today .numbers small{flex-basis:100%;font-size:14px;color:var(--ink2);font-weight:500}
 #today .week .head{min-height:36px}
 #today .main .head{min-height:36px}
-#today .day .log .row>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#today .day .log.long{min-width:0}
 #today .plan-changes{padding:0 18px;border-top:1px solid var(--border)}
 #today .plan-changes summary{padding:14px 0}
 #today .plan-changes summary:after{content:"+";float:right;color:var(--muted)}
@@ -179,7 +188,7 @@
 #today .actual b{font-size:15px;font-weight:550}
 #today .actual small{display:block;color:var(--muted);font-size:12px}
 #today .actual small.a-ok{color:var(--ok)}
-#today .actual small.a-part{color:var(--warn)}
+#today .actual small.a-part{color:var(--accent)}
 #today .measured{margin-left:auto;flex:none;font-weight:550;text-align:right}
 #today .empty-log{font-size:14px;color:var(--muted)}
 #today p.empty-log{padding:8px 0 0}
@@ -188,16 +197,12 @@
  #today .rail .day{min-height:88px;padding:4px 0}
  #today .week .head h2{font-size:16px}
  #today .week .jump{font-size:12px}
- #today .main .head{min-height:27px}
- #today .week .modes button{padding:7px 10px}
+ #today .main .head{min-height:32px}
  #today .measured{font-size:14px}
- #today .rail .mini{min-height:18px}
- #today .rail .mini.log{min-height:33px}
  #today .rail .mini svg.ico{width:15px;height:15px}
 }
 @media(max-width:360px){
  #today .week .head{gap:2px}
- #today .week .modes button{padding:7px}
  #today .week .jump{padding:0}
  #today .actual{gap:8px}
 }

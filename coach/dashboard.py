@@ -241,6 +241,7 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
             "draft": bool(draft and entries),
             "unavailable": unavailable,
             "followed": [title for title in planned if title in followed],
+            "partial": [a["plan_title"] for a in shown if a.get("plan_title") and _act_status(a) == "part"],
             "done": [_done_text(a, " — ", ", ") for a in shown],
             "done_status": [_act_status(a) for a in shown],
         })
@@ -409,13 +410,14 @@ def build_data(api, cfg: dict, today: dt.date | None = None) -> dict:
 
     for a in acts:
         if (a.get("distance_km") or 0) > 0 or (a.get("duration_min") or 0) > 0:
-            raw = a.get("name") or a["sport"].replace("_", " ").title()
+            sport = _log_sport(a)
+            raw = a.get("name") or sport.replace("_", " ").title()
             name = _clean_name(raw)
             if _COACH_PREFIX.match(raw) and (a["date"] >= (today - dt.timedelta(weeks=12)).isoformat()):
                 name = _complete_name(name, planned_titles(a["date"]))
             activities.append({
                 "date": a["date"],
-                "sport": a["sport"],
+                "sport": sport,
                 "name": name,
                 "distance_km": a.get("distance_km"),
                 "duration_min": a.get("duration_min"),
@@ -611,6 +613,16 @@ def _day_card(d: dict, compact: bool = False) -> str:
         f'</div>'
         f'</div>'
     )
+
+
+def _log_sport(a: dict) -> str:
+    """Keep the planner's broad sport categories separate from the Log filters."""
+    kind = (a.get("type") or "").lower()
+    if kind in {"elliptical", "elliptical_trainer", "elliptical_training"}:
+        return "elliptical"
+    if a["sport"] == "other" and (a.get("name") or "").strip().casefold() in {"elliptical", "elíptica", "eliptica"}:
+        return "elliptical"
+    return a["sport"]
 
 
 def _act_row(a: dict) -> str:
@@ -958,7 +970,8 @@ def _day_parts(d: dict) -> tuple[str, str, str, str]:
         cls, badge = "day-past", ""
     else:
         cls, badge = "", ""
-    planned = " + ".join(_e(p) for p in today_view.active_titles(d)) or ("Plan unavailable" if d.get("unavailable") else "Rest")
+    planned = " + ".join(today_view.plan_label(d, t) for t in today_view.active_titles(d))
+    planned = planned or ("Plan unavailable" if d.get("unavailable") else "Rest")
     if d.get("projected"):
         planned += ' <span class="proj-tag">projected</span>'
         cls += " projected"
@@ -1244,6 +1257,8 @@ _PAGE = (
     '.filter-btn.active[data-sport=bike]    { color: var(--bike);   border-color: var(--bike); }\n'
     '.filter-btn.active[data-sport=swim]    { color: var(--swim);   border-color: var(--swim); }\n'
     '.filter-btn.active[data-sport=strength]{ color: var(--str);    border-color: var(--str); }\n'
+    '.filter-btn.active[data-sport=elliptical]{color:#64d5d7;border-color:currentColor}\n'
+    '.dot-elliptical{background:#64d5d7}\n'
     '.act-wrap { overflow-x: auto; }\n'
     '.act-table { width: 100%; border-collapse: collapse; font-size: .81rem; }\n'
     '.act-table th {\n'
@@ -1374,6 +1389,7 @@ _PAGE = (
     '    <button class="filter-btn"        data-sport="bike"     onclick="filterActs(this)">Cycling</button>\n'
     '    <button class="filter-btn"        data-sport="swim"     onclick="filterActs(this)">Swimming</button>\n'
     '    <button class="filter-btn"        data-sport="strength" onclick="filterActs(this)">Strength</button>\n'
+    '__ELLIPTICAL_FILTER__'
     '  </div>\n'
     '  <div class="act-wrap">\n'
     '    <table class="act-table">\n'
@@ -1574,6 +1590,8 @@ def render_html(data: dict, private: bool = True) -> str:
             data[week] = [dict(d, description="", sessions={t: dict(s, text="") for t, s in d.get("sessions", {}).items()})
                           for d in data[week]]
     before, after, sections = _insight_tabs(data, private)
+    elliptical = any(a["sport"] == "elliptical" for a in data["activities"])
+    elliptical_filter = '<button class="filter-btn" data-sport="elliptical" onclick="filterActs(this)">Elliptical</button>'
     page = (
         _PAGE
         .replace("__TABS_BEFORE__", before)
@@ -1586,6 +1604,7 @@ def render_html(data: dict, private: bool = True) -> str:
         .replace("__STRENGTH__", _strength_html(data))
         .replace("__HISTORY__", _svg_history(data["history"]))
         .replace("__WEEK_PROGRESS__", _week_progress(data))
+        .replace("__ELLIPTICAL_FILTER__", elliptical_filter if elliptical else "")
         .replace("__ACT_ROWS__", "\n".join(_act_row(a) for a in data["activities"]))
     )
     # last, so nothing inside these sections is read as a placeholder; the chart tooltip lives further down the page

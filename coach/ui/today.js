@@ -5,16 +5,19 @@
   let today;
   const main = view.querySelector('.main');
 
-  // Use the tallest collapsed tile in the active week, including long workout names.
-  // Read dimensions together, only on week/viewport/font changes, never on day clicks.
+  // Share the tallest natural height for each row across this week. Empty
+  // rows still occupy their slot, including on rest days and short workouts.
   function sizeTiles() {
     if (!main.clientWidth) return;
     const week = view.querySelector('.week:not([hidden])');
     if (!week) return;
+    const active = Array.from(pages).filter(page => week.querySelector(`[data-pick="${page.dataset.only}"]`));
     main.classList.add('measuring');
-    const heights = Array.from(pages, page =>
-      week.querySelector(`[data-pick="${page.dataset.only}"]`) ? Math.ceil(page.querySelector('.hero').getBoundingClientRect().height) : 0);
-    main.style.setProperty('--tile-height', Math.max(...heights) + 'px');
+    const tallest = selector => Math.ceil(Math.max(0, ...active.flatMap(page =>
+      Array.from(page.querySelectorAll(selector), el => el.getBoundingClientRect().height))));
+    const heights = ['.sport', 'h1', '.target', '.numbers', '.action'].map(tallest);
+    main.style.setProperty('--switch-height', tallest('.sessions') + 'px');
+    main.style.setProperty('--tile-rows', heights.map(h => `minmax(${h}px, auto)`).join(' '));
     main.classList.remove('measuring');
   }
   window.addEventListener('resize', sizeTiles);
@@ -70,6 +73,18 @@
     back.onclick = () => {
       select(today);
       view.querySelector('[aria-current="date"]')?.focus();
+    };
+  }
+  for (const button of view.querySelectorAll('[data-session]')) {
+    button.onclick = () => {
+      const plan = button.closest('.plan');
+      if (button.getAttribute('aria-pressed') === 'true') return;
+      const open = plan.querySelector('.action[aria-expanded="true"]');
+      if (open) open.click();
+      for (const other of plan.querySelectorAll('[data-session]')) {
+        other.setAttribute('aria-pressed', String(other === button));
+        document.getElementById(other.dataset.session).hidden = other !== button;
+      }
     };
   }
   for (const button of view.querySelectorAll('button[aria-controls]')) {

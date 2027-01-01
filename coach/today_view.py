@@ -117,7 +117,8 @@ def _cards(day: dict) -> list[dict]:
 
 
 def _summary(day: dict, cards: list[dict]) -> str:
-    if cards and all(c["state"] == "done" for c in cards):
+    required = [c for c in cards if not c.get("optional")]
+    if cards and all(c["state"] == "done" for c in (required or cards)):
         return "Completed"
     if day.get("projected"):
         return "Projected"
@@ -134,28 +135,49 @@ def _summary(day: dict, cards: list[dict]) -> str:
     return ""
 
 
-def _hero(card: dict, key: str) -> str:
+def _hero(card: dict, key: str, selected: bool) -> str:
     sport = card["sport"]
     rider = {"bike": '<use href="#rider"/>', "run": '<use href="#runner"/>'}.get(sport, "")
     numbers = '<i class="sep"></i>'.join(f'<span>{escape(v)}</span>' for v in card["metrics"])
-    if card["state"] in ("done", "partial"):
-        numbers = f'<small>Planned</small>{numbers}' if numbers else ""
+    target = "Planned" if numbers and card.get("position") is not None and sport != "rest" else ""
     badge = f'<span class="outcome-{card["state"] or "pending"}">· {card["badge"]}</span>' if card["badge"] else ""
     action = ""
     if card["text"]:
         action = (f'<button class="action" aria-controls="{key}" aria-expanded="false">Workout details'
                   f'<span class="chev">{icon("down")}</span></button>')
-    return (f'<div class="plan hero tone-{sport}">'
+    return (f'<div class="hero tone-{sport}" id="tile-{key}"{"" if selected else " hidden"}>'
             '<svg class="art" viewBox="0 0 720 300" preserveAspectRatio="none" aria-hidden="true">'
             f'<use href="#alpine"/>{rider}</svg>'
             f'<div class="focus"><div class="row sport">{icon(sport)}{SPORTS[sport]}{badge}</div>'
-            f'<h1>{escape(card["name"])}</h1><div class="numbers row">{numbers}</div>{action}</div></div>'
-            + (f'<div class="steps" id="{key}" hidden>{escape(card["text"])}</div>' if action else ""))
+            f'<h1>{escape(card["name"])}</h1><small class="target">{target}</small>'
+            f'<div class="numbers row">{numbers}</div>{action}</div></div>')
+
+
+def _training_tile(cards: list[dict], date: dt.date) -> str:
+    required = [c for c in cards if not c.get("optional")]
+    if not required:
+        required = [dict(sport="rest", name="Optional training", metrics=["No required session"],
+                         state="", badge="", text="")]
+    selected = required[0]  # first unfinished session, while the buttons keep calendar order
+    tiles, choices, instructions = [], [], []
+    for i, c in enumerate(sorted(required, key=lambda c: c.get("position", 0))):
+        key = f"work-{date}-{i}"
+        tiles.append(_hero(c, key, c is selected))
+        if c["text"]:
+            instructions.append(f'<div class="steps" id="{key}" hidden>{escape(c["text"])}</div>')
+        if len(required) > 1:
+            choices.append(f'<button class="tone-{c["sport"]} outcome-{c["state"] or "pending"}" '
+                           f'data-session="tile-{key}" aria-pressed="{str(c is selected).lower()}">'
+                           f'{icon(c["sport"])}<span>{escape(c["name"])}</span>{_mark(c["state"])}</button>')
+    switcher = (f'<div class="sessions" role="group" aria-label="Choose a workout">{"".join(choices)}</div>'
+                if choices else "")
+    return f'<div class="plan">{"".join(tiles)}{switcher}</div>{"".join(instructions)}'
 
 
 def _extra(card: dict) -> str:
     sport = card["sport"]
-    badge = f' <small class="outcome-{card["state"] or "pending"}">{card["badge"]}</small>' if card["badge"] else ""
+    label = "Optional" + (f' · {card["badge"]}' if card["state"] else "")
+    badge = f' <small class="outcome-{card["state"] or "pending"}">{label}</small>'
     row = (f'<span class="tile">{icon(sport)}</span><b>{escape(card["name"])}{badge}</b>'
            f'<span class="time">{escape(" · ".join(card["metrics"]))}</span>')
     cls = f'row second tone-{sport}'
@@ -176,7 +198,7 @@ def actual_metrics(a: dict) -> str:
 
 
 def _activity_icon(a: dict) -> str:
-    sport = a["sport"] if a["sport"] in SPORTS else "other"
+    sport = a["sport"] if a["sport"] in (*SPORTS, "elliptical", "walk") else "other"
     return f'<span class="tone-{sport}">{icon(sport)}</span>'
 
 
@@ -201,7 +223,7 @@ def _day(day: dict, cards: list[dict]) -> str:
     title = "Today" if day["is_today"] else date.strftime("%A")
     summary = _summary(day, cards)
     meta = "a-ok" if summary == "Completed" else "meta"
-    more = "".join(_extra(c) for c in cards[1:])
+    more = "".join(_extra(c) for c in cards if c.get("optional"))
     # Keep the complete instructions in each disclosure even when a note is long.
     first = (day.get("description") or "").strip().split("\n", 1)[0]
     cue = ""
@@ -213,7 +235,7 @@ def _day(day: dict, cards: list[dict]) -> str:
     return (f'<article data-only="{date}"{"" if day["is_today"] else " hidden"}>'
             f'<div class="row spread head"><h2><span class="relative">{title}</span>'
             f'<span class="date"><span class="weekday">{date:%a}, </span>{date.day} {date:%b}</span></h2><span class="{meta}">{summary}</span></div>'
-            f'{_hero(cards[0], f"work-{date}")}{extras}'
+            f'{_training_tile(cards, date)}{extras}'
             f'{_recorded(day)}</article>')
 
 
@@ -230,10 +252,21 @@ def _button(day: dict, cards: list[dict]) -> str:
         sport = icon(c["sport"])
         mini.append(f'<span class="outcome-{state or "pending"}" title="{escape(label)}">{sport}{result}</span>')
         full.append(f'<span class="row outcome-{state or "pending"}">{sport}{escape(name)}{result}</span>')
+    # Only unmatched activities go below the plan. A partial is already marked above.
+    added = []
+    for a in day.get("recorded", []):
+        if a["status"]:
+            continue
+        label = " · ".join(filter(None, [a["name"], actual_metrics(a)]))
+        labels.append("Extra activity: " + label)
+        glyph = _activity_icon(a)
+        added.append(f'<span title="{escape(label)}">{glyph}</span>')
+        full.append(f'<span class="row extra-activity">{glyph}{escape(label)}<span aria-hidden="true">+</span></span>')
+    extras = f'<span class="added">{"".join(added)}</span>' if added else ""
     label = ", ".join([date.strftime("%A %d %B"), *labels])
     return (f'<button class="day" data-pick="{date}" aria-pressed="{str(day["is_today"]).lower()}" '
             f'aria-label="{escape(label)}"><span class="dow">{date:%a}</span><span class="num">{date.day}</span>'
-            f'<span class="mini">{"".join(mini)}</span><span class="long">{"".join(full)}</span></button>')
+            f'<span class="mini">{"".join(mini)}</span>{extras}<span class="long">{"".join(full)}</span></button>')
 
 
 def plan(data: dict) -> str:

@@ -1995,6 +1995,17 @@ def test_today_sessions_keep_targets_and_private_notes_separate():
     cards = T._cards(row)
     assert cards[0]["sport"] == "strength" and cards[1]["badge"] == "Done"
     assert T._summary(row, cards) == "1 of 2 done"
+    day = T._day(row, cards)
+    assert day.count('data-session=') == 2 and 'class="row second' not in day
+    assert 'class="hero tone-bike" id="tile-work-2026-10-16-0" hidden' in day
+    assert 'class="hero tone-strength" id="tile-work-2026-10-16-1">' in day
+    row["planned"].append("Technique swim 800 m (optional)")
+    cards = T._cards(row)
+    day = T._day(row, cards)
+    assert day.count('data-session=') == 2 and 'class="row second tone-swim"' in day
+    assert "Optional" in day.split('class="extras"')[1]
+    row["followed"].append(core.title)
+    assert T._summary(row, T._cards(row)) == "Completed"
 
 
 def test_today_does_not_invent_workouts_or_targets():
@@ -2046,6 +2057,9 @@ def test_dashboard_shows_each_activity_with_actual_measurements():
     page = T.plan({"this_week": [row], "upcoming": []})
     assert 'data-mode=' not in page and "49 min total" in page
     assert "Matched plan" in page and "Partial match" in page and "Other activity" in page
+    picker = T._button(row, T._cards(row))
+    assert picker.count("extra-activity") == 1 and picker.count('class="added"') == 1
+    assert "Elliptical &lt;easy&gt;" in picker and "Pool Swim" not in picker and "Strength &amp; core" not in picker
     for view in (page, D._week_row(row)):
         assert "600 m · 13 min" in view and "30 min" in view and "6 min" in view
         assert "Elliptical &lt;easy&gt;" in view and "<easy>" not in view
@@ -2077,6 +2091,20 @@ def test_dashboard_colours_individual_sessions_and_leaves_open_workouts_neutral(
     acts[1]["followed"] = "Another ride"
     row = D._day_rows(Cal(), acts, date, 1, date)[0]
     assert not row["partial"]  # an activity matched elsewhere cannot count twice
+
+
+def test_extra_elliptical_below_a_matched_swim():
+    from coach import dashboard as D, today_view as T
+    swim = "Technique swim 800 m"
+    row = dict(date="2026-10-15", planned=[swim], is_today=False, followed=[swim],
+               recorded=[D._recorded_activity(dict(sport="swim", name="Pool Swim", followed=swim, distance_km=.8)),
+                         D._recorded_activity(dict(sport="other", type="elliptical", name="Gym", duration_min=30))])
+    picker = T._button(row, T._cards(row))
+    assert picker.index("#icon-swim") < picker.index('class="added"') < picker.index("#icon-elliptical")
+    assert picker.count("#icon-elliptical") == 2 and "Gym · 30 min" in picker
+    assert "Pool Swim" not in picker and "outcome-done" in picker
+    row["recorded"].pop()
+    assert 'class="added"' not in T._button(row, T._cards(row))
 
 
 def test_log_only_offers_elliptical_when_recorded():

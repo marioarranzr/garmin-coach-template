@@ -67,6 +67,8 @@
 <g id="icon-moon"><path d="M20.7 14a9 9 0 0 1-11-11A9.2 9.2 0 1 0 20.7 14Z"/></g>
 <g id="icon-pulse"><path d="M2 12h5l3-9 4 18 3-9h5"/></g>
 <g id="icon-dial"><path d="M4 19a9.5 9.5 0 1 1 16 0M12 14l5-6"/><circle cx="12" cy="14" r="1.2"/></g>
+<g id="icon-elliptical"><circle cx="11" cy="3.5" r="1.8"/><circle cx="5" cy="18" r="3"/><path d="m10 7-2 6 5 1 2 5M10 7l4 3 4-2m2-5-4 16H5m12 2h4M8 13l-3 4"/></g>
+<g id="icon-walk"><circle cx="13" cy="3.5" r="1.8"/><path d="m5 13 2-4 5-2 3 5 4 1m-7-6-2 7 4 3 1 5M9 16l-4 6"/></g>
 <g id="icon-other"><path d="M2 19 10 5l4 7 2-3 6 10Z"/></g>
 <g id="icon-race"><path d="M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0"/></g>
 </defs>

@@ -710,11 +710,14 @@ added an AI key. From then on it runs on its own every morning.
 
 `python -m coach dashboard` starts a small web server on your own computer and
 opens `http://localhost:8765`. Today opens with your next session and lists any other workouts for
-the day. Expand a session to read its instructions. Pick a day in the week strip to
+the day. When several sessions are required, tap a name inside the tile to
+switch workouts. Optional sessions sit below it. Expand a session to read
+its instructions. Pick a day in the week strip to
 preview its plan or check what you logged. Each planned workout carries its own mark.
 Green ✓ means completed, orange ◐ means partly matched, and an orange dash
 means no match was recorded for a past required workout. Today's pending
-sessions stay neutral. Select a day for actual distances and times. **Plan changes**
+sessions stay neutral. Extra activities appear below the plan with a plus
+sign. Select a day for actual distances and times. **Plan changes**
 keeps sessions removed from the calendar separate from the active plan.
 Select **↩ Today** to return to today's plan and morning metrics. Week shows race and phase information, training paces,
 weekly targets and both weeks of workouts. Log includes the 12-week running chart

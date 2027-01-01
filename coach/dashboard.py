@@ -260,7 +260,9 @@ def _act_status(a: dict) -> str:
 
 def _recorded_activity(a: dict) -> dict:
     """Actual measurements, kept separate from the workout's estimated duration and distance."""
-    sport = a.get("sport") or "other"
+    sport = _log_sport(a)
+    if (a.get("type") or "").lower() in {"walking", "walk", "hiking", "hike"}:
+        sport = "walk"
     name = a.get("name") or sport.replace("_", " ").title()
     if _COACH_PREFIX.match(name):
         # A watch activity name can include the planned distance or time.
@@ -620,9 +622,11 @@ def _log_sport(a: dict) -> str:
     kind = (a.get("type") or "").lower()
     if kind in {"elliptical", "elliptical_trainer", "elliptical_training"}:
         return "elliptical"
-    if a["sport"] == "other" and (a.get("name") or "").strip().casefold() in {"elliptical", "elíptica", "eliptica"}:
+    sport = a.get("sport") or "other"
+    if (sport == "other" or kind == "indoor_cardio") and (a.get("name") or "").strip().casefold() in {
+            "elliptical", "elíptica", "eliptica"}:
         return "elliptical"
-    return a["sport"]
+    return sport
 
 
 def _act_row(a: dict) -> str:

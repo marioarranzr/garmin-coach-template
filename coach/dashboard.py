@@ -1,14 +1,4 @@
-"""A local dashboard showing training status, reasoning and history.
-
-Run `python -m coach dashboard` (after `python -m coach login`). Opens
-http://localhost:8765 in your browser. Reads live from Garmin, Todoist and
-Strava on every load; nothing is uploaded.
-
-Three tabs:
-  Week   — status strip, this week (full descriptions), next week
-  Log    — 12-week volume chart, sport progress, activities table
-  Why    — training logic, phase, volume, 14-day decisions
-"""
+"""Daily training dashboard, served locally or exported as a self-contained snapshot."""
 from __future__ import annotations
 
 import datetime as dt
@@ -23,7 +13,7 @@ import webbrowser
 from pathlib import Path
 
 from . import garmin_api as G
-from . import insights
+from . import insights, today_view
 from . import paces as P
 from . import week as W
 from .calendar import Calendar
@@ -133,13 +123,16 @@ def _whole_lines(desc: str) -> str:
     return _re.sub(r"\n{3,}", "\n\n", "\n".join(out))
 
 
-def _full_description(cal: Calendar, entry: dict) -> str:
+def _workout(cal: Calendar, entry: dict) -> dict:
     try:
-        w = cal.api.get_workout_by_id(entry["workoutId"]) or {}
-        return _whole_lines(str(w.get("description") or ""))
+        return cal.api.get_workout_by_id(entry["workoutId"]) or {}
     except Exception as e:  # noqa: BLE001
         log.warning("Couldn't read workout %s: %s", entry.get("workoutId"), e)
-        return ""
+        return {}
+
+
+def _full_description(cal: Calendar, entry: dict) -> str:
+    return _whole_lines(str(_workout(cal, entry).get("description") or ""))
 
 
 def _merge_descriptions(items: list[tuple[str, str]]) -> str:
@@ -186,7 +179,10 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
     out = []
     for i in range(days):
         day = start + dt.timedelta(days=i)
-        entries = getattr(cal, "planned", cal.plan)(day) or (cal.plan(day, draft=True) if drafts or day >= today else [])
+        entries = getattr(cal, "planned", cal.plan)(day)
+        draft = not entries and (drafts or day >= today)
+        if draft:
+            entries = cal.plan(day, draft=True)
         done = [a for a in acts if a["date"] == day.isoformat()]
         # a session done a day early or late belongs to the day you did it: it's shown there, not on its first day
         gone = {a["followed"] for a in acts if a.get("moved_from") == day.isoformat() and a["date"] != day.isoformat()}
@@ -216,6 +212,17 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
                 status = "ok"
             elif day < today or done:
                 status = "partial"
+        # Reuse the description fetch for the individual cards and the merged Week text.
+        texts, sessions = [], {}
+        if full_text:
+            for entry in entries:
+                workout = _workout(cal, entry) if entry.get("workoutId") else {}
+                title = entry["session"]["title"]
+                text = _whole_lines(str(workout.get("description") or ""))
+                if entry.get("workoutId"):
+                    texts.append((title, text))
+                sessions[title] = today_view.session(entry, workout, _clean_desc(text))
+        unavailable = not planned and (day.year, day.month) in getattr(cal, "failed", set())
         out.append({
             "date": day.isoformat(),
             "status": status,
@@ -224,9 +231,11 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
             "is_past": day < today,
             "projected": projected,
             "planned": planned,
-            "description": (_merge_descriptions([(e["session"]["title"], _full_description(cal, e))
-                                                 for e in entries if e.get("workoutId")])
-                            if full_text and entries else ""),
+            "description": _merge_descriptions(texts),
+            "sessions": sessions,
+            "draft": bool(draft and entries),
+            "unavailable": unavailable,
+            "followed": [title for title in planned if title in followed],
             "done": [_done_text(a, " — ", ", ") for a in shown],
             "done_status": [_act_status(a) for a in shown],
         })
@@ -521,7 +530,7 @@ def _day_card(d: dict, compact: bool = False) -> str:
     except ValueError:
         day_date = day.strftime("%d %b").lstrip("0")
 
-    planned = " + ".join(_e(p) for p in d["planned"]) or "Rest"
+    planned = " + ".join(_e(p) for p in d["planned"]) or ("Plan unavailable" if d.get("unavailable") else "Rest")
 
     if d["is_today"]:
         row_cls = "day-today"
@@ -927,7 +936,7 @@ def _day_parts(d: dict) -> tuple[str, str, str, str]:
         cls, badge = "day-past", ""
     else:
         cls, badge = "", ""
-    planned = " + ".join(_e(p) for p in d["planned"]) or "Rest"
+    planned = " + ".join(_e(p) for p in d["planned"]) or ("Plan unavailable" if d.get("unavailable") else "Rest")
     if d.get("projected"):
         planned += ' <span class="proj-tag">projected</span>'
         cls += " projected"
@@ -985,55 +994,52 @@ _PAGE = (
     '<head>\n'
     '<meta charset="utf-8">\n'
     '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n'
-    '<meta name="theme-color" content="#070d14">\n'
+    '<meta name="theme-color" content="#0d1218">\n'
     '<meta name="apple-mobile-web-app-capable" content="yes">\n'
     '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n'
     '<meta name="apple-mobile-web-app-title" content="Coach">\n'
     '<title>Garmin Coach</title>\n'
     '<style>\n'
     ':root {\n'
-    '  --bg:     #070d14;\n'
-    '  --s1:     #0d1820;\n'
-    '  --s2:     #132030;\n'
-    '  --border: #18293c;\n'
-    '  --fg:     #ddeaf8;\n'
-    '  --muted:  #4f6880;\n'
-    '  --dim:    #243344;\n'
-    '  --accent: #4d8ef0;\n'
-    '  --run:    #1cc47a;\n'
-    '  --bike:   #f09530;\n'
-    '  --swim:   #38b5e5;\n'
-    '  --str:    #9b72e8;\n'
+    '  --bg:     #0d1218;\n'
+    '  --s1:     #171d24;\n'
+    '  --s2:     #222c36;\n'
+    '  --border: #2b343e;\n'
+    '  --fg:     #f6f7f5;\n'
+    '  --muted:  #a6b0b8;\n'
+    '  --dim:    #8e9aa6;\n'
+    '  --accent: #ff9162;\n'
+    '  --run:    #81dfba;\n'
+    '  --bike:   #ff9162;\n'
+    '  --swim:   #81ceff;\n'
+    '  --str:    #bfabff;\n'
     '  --warn:   #f0a030;\n'
-    '  --ok:     #1cc47a;\n'
+    '  --ok:     #81dfba;\n'
     '  color-scheme: dark;\n'
     '}\n'
     '*,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }\n'
     'html,body {\n'
     '  background: var(--bg); color: var(--fg);\n'
     '  font-family: -apple-system,"SF Pro Text","Segoe UI",system-ui,sans-serif;\n'
-    '  font-size: 14px; line-height: 1.55; min-height: 100%;\n'
+    '  font-size: 16px; line-height: 1.55; min-height: 100%;\n'
     '}\n'
     '.app {\n'
-    '  max-width: 1100px; margin: 0 auto;\n'
+    '  max-width: 1120px; margin: 0 auto;\n'
     '  padding-left: max(16px, env(safe-area-inset-left,0px));\n'
     '  padding-right: max(16px, env(safe-area-inset-right,0px));\n'
     '  padding-block: 0 64px;\n'
     '}\n'
     '.hdr {\n'
     '  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;\n'
-    '  padding-block: 14px 11px; border-bottom: 1px solid var(--border);\n'
+    '  padding-block: max(14px,env(safe-area-inset-top,0px)) 11px; border-bottom: 1px solid var(--border);\n'
     '}\n'
-    '.hdr-title { font-size: 1rem; font-weight: 700; letter-spacing: -.01em; }\n'
-    '.hdr-pill {\n'
-    '  font-size: .67rem; font-weight: 600; text-transform: uppercase;\n'
-    '  letter-spacing: .06em; padding: 2px 8px; border-radius: 99px;\n'
-    '  background: color-mix(in srgb,var(--accent) 14%,transparent);\n'
-    '  color: var(--accent);\n'
-    '  border: 1px solid color-mix(in srgb,var(--accent) 28%,transparent);\n'
-    '}\n'
-    '.hdr-meta { margin-left: auto; display: flex; align-items: center; gap: 10px; }\n'
-    '.hdr-ts { color: var(--muted); font-size: .74rem; }\n'
+    '.hdr-title{display:flex;align-items:center;gap:7px;font-size:23px;font-weight:720;letter-spacing:-.035em}\n'
+    '.hdr-meta{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n'
+    '.hdr-ts{color:var(--muted);font-size:13px}\n'
+    '.hdr-ts:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:7px}\n'
+    'body:has(#stale:not([hidden])) .hdr-ts:before{background:var(--warn)}\n'
+    'button,summary{touch-action:manipulation}\n'
+    ':focus-visible{outline:3px solid var(--swim);outline-offset:-3px}\n'
     '.stale { margin: 10px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--muted); font-size: .8rem; }\n'
     '.btn { text-decoration: none; display: inline-block;\n'
     '  background: var(--s1); border: 1px solid var(--border); color: var(--fg);\n'
@@ -1072,18 +1078,18 @@ _PAGE = (
     '.stab.active{background:var(--s2);color:var(--fg)}\n'
     '.spanel{display:none}.spanel.active{display:block}\n'
     '.tabs {\n'
-    '  display: flex; gap: 2px; padding-block: 14px 0;\n'
+    '  display: flex; gap: 2px; padding-block: 9px;\n'
     '  border-bottom: 1px solid var(--border); margin-bottom: 20px;\n'
     '  overflow-x: auto; scrollbar-width: none;\n'
     '}\n'
     '.tabs::-webkit-scrollbar { display: none; }\n'
     '.tab {\n'
     '  background: none; border: none; color: var(--muted); cursor: pointer;\n'
-    '  font-size: .82rem; font-weight: 500; padding: 6px 14px; border-radius: 6px;\n'
+    '  font-size: .9rem; font-weight: 550; padding: 9px 14px; border-radius: 8px;\n'
     '  transition: all .15s; white-space: nowrap;\n'
     '}\n'
     '.tab:hover { color: var(--fg); background: var(--s1); }\n'
-    '.tab.active { color: var(--fg); background: var(--s2); }\n'
+    '.tab.active { color: var(--accent); background: #ff916216; }\n'
     '.section { display: none; }\n'
     '.section.active { display: block; }\n'
     '.sh {\n'
@@ -1274,13 +1280,15 @@ _PAGE = (
     '}\n'
     '@media (max-width: 500px) {\n'
     '  .strip { grid-template-columns: repeat(2,1fr); }\n'
-    '  .hdr-ts { display: none; }\n'
+    '  .hdr-meta { gap:6px } .btn{min-height:36px;max-width:125px} .hdr-ts{font-size:12px}\n'
     '  .strip-val { font-size: 1.1rem; }\n'
     '  .day-row { grid-template-columns: 56px 1fr; gap: 8px; }\n'
     '  .wk-grid { grid-template-columns: repeat(auto-fill,minmax(90px,1fr)); gap: 6px; }\n'
     '  .why-grid { grid-template-columns: 1fr; }\n'
-    '  .tab { padding: 8px 12px; font-size: .8rem; }\n'
+    '  .tabs { padding-block:5px; margin-bottom:14px; gap:0; justify-content:space-between; }\n'
+    '  .tab { padding: 12px 6px; font-size: .8rem; flex-shrink:0 }\n'
     '}\n'
+    '@media(max-width:375px){.hdr-title{font-size:20px;gap:3px}.hdr-title svg{width:26px}.hdr{gap:4px}.btn{padding:4px 6px}.tab{padding-inline:5px}}\n'
     '#chart-tip {\n'
     '  position:fixed;background:var(--surface);border:1px solid var(--border);\n'
     '  color:var(--fg);font-size:.8rem;padding:4px 10px;border-radius:6px;\n'
@@ -1294,27 +1302,26 @@ _PAGE = (
     '<div id="stale" class="stale" hidden></div>\n'
     '\n'
     '<header class="hdr">\n'
-    '  <span class="hdr-title">Garmin Coach</span>\n'
-    '  <span class="hdr-pill">__PHASE__</span>\n'
+    '  <span class="hdr-title">' + today_view.LOGO + 'Coach</span>\n'
     '  <div class="hdr-meta">\n'
-    '    <span class="hdr-ts">__GENERATED_AT__</span>\n'
+    '    <span class="hdr-ts" title="__GENERATED_ISO__">Updated __GENERATED_AT__</span>\n'
     '    __REFRESH__\n'
     '  </div>\n'
     '</header>\n'
     '\n'
-    '<div class="strip">__STATUS_STRIP__</div>\n'
     '\n'
-    '<nav class="tabs" role="tablist">\n'
+    '<nav class="tabs" aria-label="Dashboard">\n'
     '__TABS_BEFORE__'
-    '  <button class="tab__WEEK_ON__" data-tab="week" onclick="showTab(this)">&#x1F4C5;&nbsp;Week</button>\n'
+    '  <button class="tab" data-tab="week" onclick="showTab(this)">Week</button>\n'
     '__TABS_AFTER__'
-    '  <button class="tab"        data-tab="log"  onclick="showTab(this)">&#x1F4CA;&nbsp;Log</button>\n'
-    '  <button class="tab"        data-tab="strength" onclick="showTab(this)">&#x1F3CB;&nbsp;Strength</button>\n'
+    '  <button class="tab"        data-tab="log"  onclick="showTab(this)">Log</button>\n'
+    '  <button class="tab"        data-tab="strength" onclick="showTab(this)">Strength</button>\n'
     '</nav>\n'
     '\n'
     '<!-- Tab: Week -->\n'
     '__SECTIONS__'
-    '<section id="week" class="section__WEEK_ON__">\n'
+    '<section id="week" class="section">\n'
+    '<div class="strip">__STATUS_STRIP__</div>\n'
     '__WEEK_CONTENT__\n'
     '</section>\n'
     '\n'
@@ -1378,17 +1385,14 @@ _PAGE = (
     '        if(h){var sp=document.createElement("span");sp.className="today-badge";sp.textContent="today";h.appendChild(sp);}}\n'
     '      if(!isT && b) b.remove();\n'
     '    });\n'
-    '    var found=false;\n'
-    '    each("[data-only]",function(el){el.hidden=el.dataset.only!==zt; if(!el.hidden) found=true;});\n'
-    '    var none=document.getElementById("no-day"); if(none) none.hidden=found;\n'
-    '    var om=document.getElementById("old-morning");\n'
-    '    if(om){om.hidden=!old; om.textContent="The figures below are from "+g.slice(0,10)+"; today\'s arrive with the morning check.";}\n'
+    '    if(window.coachToday) window.coachToday(zt);\n'
     '    var roll=document.getElementById("wk-roll");\n'
     '    if(roll){var on=zt>=roll.dataset.from; roll.hidden=!on;\n'
     '      document.getElementById("wk-this").hidden=on; document.getElementById("wk-next").hidden=on;}\n'
     '    each("[data-race]",function(el){var n=days(zt,el.dataset.race); if(n>=0) el.textContent=n;});\n'
     '   } catch(e) {}\n'
     '  }\n'
+    '  each(".tab",function(b){b.setAttribute("aria-pressed",String(b.classList.contains("active")));});\n'
     '  followClock(); setInterval(followClock,60000);\n'
     '  document.addEventListener("visibilitychange",followClock);\n'
     '  var tip=document.getElementById("chart-tip");\n'
@@ -1409,6 +1413,9 @@ _PAGE = (
     '  document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));\n'
     '  btn.classList.add("active");\n'
     '  document.getElementById(btn.dataset.tab).classList.add("active");\n'
+    '  btn.scrollIntoView({inline:"nearest",block:"nearest"});\n'
+    '  document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-pressed", String(b===btn)));\n'
+    '  if(btn.dataset.tab==="today" && window.coachToday) window.coachToday();\n'
     '}\n'
     'function showStrength(btn) {\n'
     '  document.querySelectorAll(".stab").forEach(b => b.classList.remove("active"));\n'
@@ -1503,45 +1510,46 @@ def _refresh_button() -> str:
 
 
 def _insight_tabs(data: dict, private: bool) -> tuple[str, str, str]:
-    """(tabs before Week, tabs after it, their sections) — empty without `data["insights"]`."""
+    """Today and the extra tabs available when the metrics were collected."""
     ins = data.get("insights")
-    if not ins:
-        return "", "", ""
     from . import insights_html as IH
 
-    def tab(key: str, icon: str, label: str, on: bool = False) -> str:
+    def tab(key: str, label: str, on: bool = False) -> str:
         return (f'<button class="tab{" active" if on else ""}" data-tab="{key}" onclick="showTab(this)">'
-                f'{icon}&nbsp;{label}</button>\n')
+                f'{label}</button>\n')
 
-    # today and the days ahead, one shown at a time: the browser picks the current day, so at midnight it's the new one
-    days = [d for d in data["this_week"] + data["upcoming"] if not d["is_past"]]
-    session = "".join(f'<div class="week-list" data-only="{d["date"]}"{"" if d["is_today"] else " hidden"}>{_week_row(d)}</div>'
-                      for d in days) + ('<p class="empty-note" id="no-day" hidden>No plan for today yet: '
-                                        'the page hasn\'t been updated for a while.</p>')
-    session += '<p class="empty-note" id="old-morning" hidden></p>'
-    pages = [("today", IH.today_tab(ins, private, session)), ("goals", IH.goals_tab(ins, private))]
-    after = tab("goals", "&#x1F3AF;", "Goals")
-    if private:
-        pages.append(("body", IH.body_tab(ins)))
-        after += tab("body", "&#x2764;&#xFE0F;", "Body")
-    pages.append(("trends", IH.trends_tab(ins, private)))
-    after += tab("trends", "&#x1F4C8;", "Trends")
+    session = today_view.plan(data, _done_items)
+    pages = [("today", IH.today_tab(ins, private, session) if ins else f'<div class="layout">{session}</div>')]
+    after = ""
+    if ins:
+        pages.append(("goals", IH.goals_tab(ins, private)))
+        after += tab("goals", "Goals")
+        if private:
+            pages.append(("body", IH.body_tab(ins)))
+            after += tab("body", "Body")
+        pages.append(("trends", IH.trends_tab(ins, private)))
+        after += tab("trends", "Trends")
     sections = "".join(f'<section id="{k}" class="section{" active" if k == "today" else ""}">{v}</section>\n'
                        for k, v in pages)
-    return tab("today", "&#x2600;&#xFE0F;", "Today", True), after, sections + f"<style>{IH.CSS}</style>{IH.JS}"
+    return tab("today", "Today", True), after, sections + f"<style>{IH.CSS}{today_view.CSS}</style>{IH.JS}<script>{today_view.JS}</script>"
 
 
 def render_html(data: dict, private: bool = True) -> str:
     """`private`: the page is only yours (local, or password-locked), so it may show sleep, HRV and body data."""
+    if not private:
+        # Garmin descriptions include free-form advice about sleep, injuries and readiness.
+        # Omit it from both views of an unlocked export, including hidden day panels.
+        data = dict(data)
+        for week in ("this_week", "upcoming"):
+            data[week] = [dict(d, description="", sessions={t: dict(s, text="") for t, s in d.get("sessions", {}).items()})
+                          for d in data[week]]
     before, after, sections = _insight_tabs(data, private)
     page = (
         _PAGE
         .replace("__TABS_BEFORE__", before)
         .replace("__TABS_AFTER__", after)
-        .replace("__WEEK_ON__", "" if before else " active")
-        .replace("__PHASE__", _e(data["phase"]["name"].replace("_", " ").title()))
         .replace("__GENERATED_ISO__", _e(data["generated_at"]))
-        .replace("__GENERATED_AT__", _e(data["generated_at"]))
+        .replace("__GENERATED_AT__", _e(data["generated_at"][-5:]))
         .replace("__REFRESH__", _refresh_button())
         .replace("__STATUS_STRIP__", _status_strip(data))
         .replace("__WEEK_CONTENT__", _week_content(data))

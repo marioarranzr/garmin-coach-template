@@ -28,7 +28,6 @@ CSS = """
 .st-ok-t{color:var(--ok)}.st-building-t{color:var(--warn)}.st-gap-t{color:#ff7b6b}.st-unknown-t{color:var(--muted)}
 .tip-hit{fill:transparent}
 @media (min-width:760px){.strip.four{grid-template-columns:repeat(4,1fr)}}
-@media (max-width:600px){.hdr-meta .btn{display:none}}
 .trend-h{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border);margin:24px 0 12px}
 .trend-h .sh{border:0;margin:0;padding-bottom:6px}
 .rng{display:flex;gap:2px;padding-bottom:6px}
@@ -174,7 +173,7 @@ def changes_html(ins: dict) -> str:
         f'<div class="strip-val">{_e(_show(c["now"], c["kind"], c["unit"]))}</div>'
         f'<div class="strip-sub">{chip(c["now"], c["before"], c["better"], c["kind"], c["unit"])}'
         f'{" · " + _e(c["note"]) if c.get("note") else ""}</div></div>' for c in items)
-    return ('<h2 class="sh">This week <span class="sh-note">change since 7 days ago · '
+    return ('<h2 class="sh"><span class="sh-note">compared with 7 days ago · '
             '<span class="chg chg-good">▲ better</span> <span class="chg chg-bad">▼ worse</span> '
             '<span class="chg chg-0">no better/worse</span></span></h2>'
             f'<div class="strip" style="padding-top:0">{tiles}</div>')
@@ -233,9 +232,33 @@ def today_tab(ins: dict, private: bool, session_html: str) -> str:
     tiles.append(_tile("Leg fatigue", legs["level"].title(), "last 3 days against your usual"))
     locked = "" if private else ('<p class="empty-note">Sleep, HRV, heart rate and body data are hidden: this page has no '
                                  'password yet (add the DASHBOARD_PASSWORD secret).</p>')
-    return (f'<h2 class="sh" style="margin-top:4px">Today\'s session</h2>{session_html}'
-            f'<div class="strip four" style="padding-top:12px">{"".join(tiles)}</div>{locked}'
-            + changes_html(dict(ins, changes=[c for c in ins.get("changes") or [] if private or c["label"] not in PRIVATE])))
+    snapshot = _e(ins["today"])
+    if private:
+        from .today_view import icon
+
+        def metric(label, symbol, color, value):
+            return (f'<div class="metric"><span class="row lbl" style="--tone:var(--{color})">'
+                    f'{icon(symbol)}{label}</span><b>{value}</b></div>')
+
+        sleep = now.get("sleep_h")
+        h, m = divmod(round(sleep * 60), 60) if sleep is not None else (0, 0)
+        ready, hrv = now.get("readiness"), now.get("hrv")
+        highlights = (
+            metric("Readiness", "dial", "ok", f"{ready:g} <small>/ 100</small>" if ready is not None else "—")
+            + metric("Sleep", "moon", "str", f"{h}<small>h</small> {m:02}<small>m</small>" if sleep is not None else "—")
+            + metric("HRV", "pulse", "swim", f"{hrv:g} <small>ms</small>" if hrv is not None else "—"))
+        recovery = ('<div class="row spread head"><h2>Morning check</h2>'
+                    '<button class="more row" aria-expanded="false" aria-controls="all-health">View all'
+                    f'<span class="chev">{icon("down")}</span></button></div><div class="vitals">{highlights}</div>'
+                    f'<div id="all-health" class="strip" hidden>{"".join(tiles)}</div>')
+    else:
+        recovery = f'<div class="strip">{"".join(tiles)}</div>{locked}'
+    changes = changes_html(dict(ins, changes=[c for c in ins.get("changes") or [] if private or c["label"] not in PRIVATE]))
+    if changes:
+        changes = f'<details class="weekly"><summary>Weekly changes</summary>{changes}</details>'
+    return (f'<div class="layout">{session_html}<div class="health" data-snapshot="{snapshot}">{recovery}</div></div>'
+            f'<div data-snapshot="{snapshot}">{changes}</div>')
+
 
 
 def _list(title: str, items) -> str:

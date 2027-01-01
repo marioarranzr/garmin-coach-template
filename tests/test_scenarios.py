@@ -1951,14 +1951,14 @@ def test_dashboard_builds_and_renders_without_error():
     assert data["race"]["name"] in html_out
 
 
-def test_today_tab_has_every_day_ahead_so_the_browser_can_change_at_midnight():
+def test_today_tab_has_both_weeks_for_the_picker_and_midnight_rollover():
     from coach import dashboard as D, insights as I
     d = dt.date(2026, 10, 17)
     with fresh():
         api = FakeGarmin(d)
         engine.run_day(api, CFG, d, now=dt.datetime(2026, 10, 17, 8))
         data = D.build_data(api, CFG, d)
-    days = [r["date"] for r in data["this_week"] + data["upcoming"] if r["date"] >= d.isoformat()]
+    days = [r["date"] for r in data["this_week"] + data["upcoming"]]
     from coach import insights_html as IH
     keep = IH.today_tab, IH.goals_tab, IH.trends_tab
     try:
@@ -1967,8 +1967,50 @@ def test_today_tab_has_every_day_ahead_so_the_browser_can_change_at_midnight():
         page = D.render_html(data, private=False)
     finally:
         IH.today_tab, IH.goals_tab, IH.trends_tab = keep
-    assert [x for x in re.findall(r'data-only="([^"]+)"', page)] == days and len(days) >= 8
+    assert [x for x in re.findall(r'data-only="([^"]+)"', page)] == days and len(days) == 14
     assert re.findall(r'data-only="([^"]+)">', page) == [d.isoformat()]          # only today is visible
+
+
+def test_today_sessions_keep_targets_and_private_notes_separate():
+    from coach import dashboard as D, planner as P, strength as S, today_view as T
+    d = dt.date(2026, 10, 16)
+    ph = phase_for(d, CFG)
+    with fresh():
+        api = FakeGarmin(d)
+        spin, core = P.make_bike("bike_spin", ph, 30), S.make_strength("strength_core", ph, 0)
+        for session, instruction in [(spin, "Ride <easy>."), (core, "Core block.")]:
+            workout = to_garmin(session, CFG, f"Fresh legs.\n\n{instruction}\n\nReadiness 77/100\nChecked 07:30.")
+            api.schedule_workout(api.upload_workout(workout)["workoutId"], d.isoformat())
+        data = D.build_data(api, CFG, d)
+    row = next(r for r in data["this_week"] if r["is_today"])
+    assert row["sessions"][spin.title]["zone"] == 1
+    assert row["description"].count("Fresh legs.") == 1
+    private, public = D.render_html(data), D.render_html(data, private=False)
+    assert "30 min" in private and "Zone 1" in private and f"{30 + core.duration_min:g} min total" in private
+    assert "Ride &lt;easy&gt;" in private and "<easy>" not in private
+    assert "Core block." in private and "Checked 07:30." not in private
+    assert "Readiness 77" not in public and "Fresh legs." not in public and "Zone 1" in public
+    assert D.render_html(data) == private
+    row["followed"] = [spin.title]
+    cards = T._cards(row)
+    assert cards[0]["sport"] == "strength" and cards[1]["badge"] == "Done"
+    assert T._summary(row, cards) == "1 of 2 done"
+
+
+def test_today_does_not_invent_workouts_or_targets():
+    from coach import today_view as T
+    assert T._cards({"planned": []})[0]["name"] == "Rest day"
+    assert T._cards({"planned": [], "unavailable": True})[0]["name"] == "Plan unavailable"
+    assert T._cards({"planned": ["RACE: City 5 km"]})[0]["name"] == "City 5 km"
+    bike, swim = T._cards({"planned": ["Technique swim 800 m (optional)", "Bike 5×5' tempo"]})
+    assert bike["name"] == "Bike 5×5' tempo" and not bike["metrics"]
+    assert swim["badge"] == "Optional" and swim["metrics"] == ["800 m"]
+    assert T._summary({"draft": True}, [bike]) == "Draft"
+    assert T._summary({"projected": True}, [bike]) == "Projected"
+    step = {"targetType": {"workoutTargetTypeKey": "heart.rate.zone"}, "zoneNumber": 2}
+    workout = {"workoutSegments": [{"workoutSteps": [step, dict(step, zoneNumber=4)]}]}
+    assert "zone" not in T.session({"session": {}}, workout, "")
+
 
 def test_the_coach_is_told_what_you_asked_for_and_you_are_told_what_it_understood():
     from coach import notify

@@ -693,7 +693,8 @@ Either way, a run publishes only when something on the page changed.
 
 **Password.** Add a `DASHBOARD_PASSWORD` secret (a long one: the encrypted page can be downloaded by anyone with
 the address). The page is then encrypted and also shows sleep, HRV, resting heart rate and body data. Without it
-those are left out. Tabs: Today, Week, Goals, Body, Trends, Gear, Log, Strength.
+those are left out, along with free-text workout notes that can contain health details.
+Tabs include Today, Week, Goals, Body (private only), Trends, Log and Strength.
 
 The page shows your training status, this week's plan with coaching reasoning, the 12-week trend and your
 activities, and is updated after each daily run. Add it to your phone's home screen as a web clip
@@ -708,13 +709,11 @@ added an AI key. From then on it runs on its own every morning.
 ## Dashboard
 
 `python -m coach dashboard` starts a small web server on your own computer and
-opens `http://localhost:8765`. It shows the next race and how far away it is,
-the training phase, this week's running target against your 4-week average,
-your current paces, the last 8 weeks of running as a bar chart, and this week
-and next week day by day: what's planned, what you actually did (from Garmin
-and Strava), and — under "Why / details" — the full workout description the
-coach wrote, the same reasoning that otherwise only shows up on your watch or
-in a GitHub run summary.
+opens `http://localhost:8765`. Today opens with your next session and lists any other workouts for
+the day. Expand a session to read its instructions. Pick a day in the week strip to
+preview its plan or check what you logged. **Back to today** returns to today's
+plan and morning metrics. Week shows race and phase information, training paces,
+weekly targets and both weeks of workouts. Log includes the 12-week running chart.
 
 It reads your Garmin, Todoist and Strava data live each time the page loads
 and runs only on your computer; nothing it shows is uploaded anywhere. Needs

@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#627e9c"/><stop offset=".29" stop-color="#f39a74"/><stop offset=".56" stop-color="#ffce87"/><stop offset="1" stop-color="#fe7655"/></linearGradient>
+<linearGradient id="alps" x2="0" y2="1"><stop stop-color="#46445d"/><stop offset="1" stop-color="#ed886c"/></linearGradient>
+<linearGradient id="basin" x2="0" y2="1"><stop stop-color="#2b3e56"/><stop offset="1" stop-color="#856579"/></linearGradient>
+<linearGradient id="road" x2="0" y2="1"><stop stop-color="#ffc381"/><stop offset="1" stop-color="#995a52"/></linearGradient>
+
+<path id="pine" d="M-1 0v-8l-10 2 7-9-5 2 6-10-4 2 5-10-3 1 5-15 4 14-2-1 5 11-4-2 6 11-6-3 8 10-10-3v8Z"/>
+<g id="alpine">
+<rect width="720" height="300" fill="url(#sky)"/>
+<g>
+<circle cx="539" cy="103" r="73" fill="#ffca7e" opacity=".22"/>
+<circle cx="539" cy="103" r="53" fill="#fff2b3"/>
+<g fill="#ffd59d" opacity=".63">
+<path d="M236 48l158-3 17 3 34 2-89 1-6-2zM414 65l47-2 17 2 40 1-103 1zM551 77l93-4 75 2-32 3-88 1zM562 37l27-1 8-3 23-2 6-3 22-3 10 1 62-5v12zM495 101l-28 2-88 1 36-5 17 1 7-2 20 1z"/>
+</g>
+<path d="M130 171L307 66l29 30 32-11 21 19 15 1 36 23 14-6 7 7 13-3 11 11 16 2 15 12 24-17 8 4 24-20 14 3 31-26 37 5 68-32v199H100Z" fill="#e88760"/>
+<path fill="url(#alps)" d="M125 199 259 64l28 15 17-7 13 13 14-2 27 17 32-37 15 15 5-2 11 12 9 1 29 33 7 1 12 15 20 7 30 22 38-28 9-1 27-38 11 4 13-11 9 3 31-52 20 24 6-2 38 39v139H100Z"/>
+<g fill="#ffb77f"><path d="M390 63l15 15 5-2 11 12 9 1 29 33 7 1 12 15-39-23-15-17 6 16-27-31 2 10-8-5-3 10zM390 63l-32 37 10-3 15-20-1 16zM602 100l-27 38 13-10 8-12 5 1 7-7zM656 44l-31 52-9-3-13 11-18 28 19-16-6 18 24-26-6 16 25-34 5 2 7-31 8 13z"/></g>
+<g fill="#353a51"><path d="M656 44l20 24 6-2 38 39v53l-25-20-4-23-22-34 5 24-13-31zM393 76l-11 34-34 23 31-35zM411 97l12 19 31 21-23-22 10 14z"/></g>
+<path fill="url(#basin)" d="M90 144 232 71l34 10 18 24 26-6 29 26 31-6 12 8 37 7 47 24 34 9 28 18 29-22 41-12 17-19 21-1 26-22 20 5 38-36v168H90Z"/>
+<path d="M515 184l70-23 47-28 27-5 21-13 40-13v51l-114 40z" fill="#28364a"/>
+<path d="M372 186h317l-19 42H386z" fill="#fbac73"/>
+<path d="M386 189h161l-24 2 78 3-138 2 102 4-107 3z" fill="#ffdc91"/>
+<path d="M264 133l104 16 20 10 51 9 26 12 44 5 29 5H250Z" fill="#524959"/>
+<path d="M720 132l-79 19-39 19-23 7-26 9h167Z" fill="#303a4a"/>
+<path d="M174 117l151 37 64 24 42 8 28 14 43 8-8 15-320 41Z" fill="#243746"/>
+<g fill="#17232e">
+<g transform="translate(362 208) scale(.6)"><use href="#pine"/><use href="#pine" x="12" y="14"/><use href="#pine" x="24" y="7"/><use href="#pine" x="32" y="16"/></g>
+<g transform="translate(648 191) scale(.55)"><use href="#pine"/><use href="#pine" x="15" y="-13"/><use href="#pine" x="25" y="-6"/><use href="#pine" x="40" y="-22"/></g>
+<g transform="translate(685 170) scale(.85)"><use href="#pine"/><use href="#pine" x="15" y="-13"/><use href="#pine" x="25" y="-6"/><use href="#pine" x="40" y="-22"/></g>
+</g>
+<path fill="none" stroke="#2d3442" stroke-width="1.6" d="M440 38q5-1 8 4 2-6 9-7M465 48q3-1 6 2 2-4 6-4M450 55q3-1 5 2 2-4 6-3"/>
+<path fill="#17232e" d="M0 172q254 8 343 34t141 21q92-2 157-43l79-36v152H0Z"/>
+<path id="asphalt" fill="url(#road)" d="M720 197q-66 19-128 29c-69 12-139 18-146 27-7 10 101 19 259 47H383c-52-24-74-47 32-59 76-8 208-18 305-44Z"/>
+<path fill="#101b27" d="M720 207c-77 24-254 35-253 45 3 7 153 17 253 31Z"/>
+<path fill="#323745" d="M720 200C602 237 396 232 393 255q-2 15 126 45h168c-155-26-253-35-249-47 3-12 199-28 282-55"/>
+<path d="M420 264l-24-6 5 5 31 6zM450 273l27 10 84 17h-35l-67-18zM435 245l37-6 5 1-38 6z" fill="#ffcd94"/>
+<path d="M249 195q134 33 115 55t53 50H0V184Z" fill="#111c28"/>
+<path d="M720 246q-65-30-160-6l-73 12 44 6 189 21z" fill="#0c151e"/>
+</g>
+</g>
+<g id="rider" transform="translate(554 211) rotate(-8)" fill="#0a141d">
+<path d="M-108 24h147l-13 2-96 3z" opacity=".74"/>
+<g stroke="#0a141d" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<circle cx="-25" cy="4" r="19" stroke-width="3.6"/><circle cx="27" cy="4" r="19" stroke-width="3.6"/>
+<path d="M-25 4L-7-16 0 6-25 4M-7-16H19L0 6M27 4l-11-29 7 1q7 2 2 6M-10-22l4 10M-16-22h11" stroke-width="3"/>
+<path d="M-8-24l-6 16L-4 4l-1 4M-8-22l16 8-5 18 7 1" stroke-width="6"/>
+<path d="M9-38l4 10 11 4" stroke-width="5.5"/>
+</g>
+<path d="M-17-23q-2-6 5-11L-1-43Q7-48 13-43l3 9-9 1-12 10Z"/>
+<circle cx="16" cy="-46" r="6.4"/><path d="M8-46q-1-11 11-8l7 6zM16-45l7-2-2 7-4 1z"/>
+<path d="M-13-34Q-1-48 8-45L11-36 5-35-4-28Z" fill="#ff713e"/><path d="M-12-34Q-1-48 9-45" stroke="#ffc27a" stroke-width="1.7" fill="none"/>
+</g>
+<g id="runner" fill="#0d151d" transform="translate(565 230)">
+<circle cx="9" cy="-65" r="6"/><path d="M-4-57Q7-65 10-54L5-30H-11Z" fill="#89efbc"/>
+<path d="M-2-53l-15 8-9 12M6-51l10 11 12-11M-4-32l16 11 4 20 7 1M-6-30l-12 18-19-6-3 4" fill="none" stroke="#0d151d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="icon-bike"><circle cx="5.5" cy="16.5" r="4.5"/><circle cx="18.5" cy="16.5" r="4.5"/><path d="m5.5 16.5 5-9 4 4H11l-2 5h-3M11 7.5l5.5 1 2 8M15 5l1.5 3.5"/><circle cx="13.5" cy="3" r="1.5"/></g>
+<g id="icon-strength"><path d="m7.5 7.5 9 9M3 9l6-6 2 2-6 6zm10 10 6-6 2 2-6 6zM2 6l4-4m12 20 4-4"/></g>
+<g id="icon-run"><circle cx="15.5" cy="3.5" r="1.7"/><path d="m5 11 3-4 5-.5 3 5 5 1m-8-6-3 8 5 2 1.5 5.5M3 20l5-1 2-4"/></g>
+<g id="icon-rest"><path d="M12 21C5 20 2 15 2 9c6 0 10 4 10 12 0-8 4-12 10-12 0 7-3 11-10 12ZM7 10q1-5 5-8 4 3 5 8"/></g>
+<g id="icon-swim"><path d="M2 15q2 2 5 0t5 0 5 0 5 0M2 20q2 2 5 0t5 0 5 0 5 0M4 15l7-7-4-4h7"/><circle cx="17" cy="9" r="2.5"/></g>
+<g id="icon-down"><path d="m6 9 6 6 6-6"/></g>
+<g id="icon-check"><path d="m4 12 5 5L20 6"/></g>
+<g id="icon-note"><path d="M21 11a9 9 0 0 1-13 8l-5 2 1.5-5A9 9 0 1 1 21 11ZM8 10h8m-8 4h5"/></g>
+<g id="icon-moon"><path d="M20.7 14a9 9 0 0 1-11-11A9.2 9.2 0 1 0 20.7 14Z"/></g>
+<g id="icon-pulse"><path d="M2 12h5l3-9 4 18 3-9h5"/></g>
+<g id="icon-dial"><path d="M4 19a9.5 9.5 0 1 1 16 0M12 14l5-6"/><circle cx="12" cy="14" r="1.2"/></g>
+<g id="icon-other"><path d="M2 19 10 5l4 7 2-3 6 10Z"/></g>
+<g id="icon-race"><path d="M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0"/></g>
+</defs>
+</svg>

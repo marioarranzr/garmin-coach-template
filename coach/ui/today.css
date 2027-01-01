@@ -1,0 +1,152 @@
+#today .row{display:flex;align-items:center;gap:8px}
+#today .spread{justify-content:space-between}
+#today .layout{display:grid;gap:22px;grid-template-areas:"main" "week" "health";grid-template-columns:minmax(0,1fr)}
+#today .main{grid-area:main}
+#today .week{grid-area:week}
+#today .health{grid-area:health}
+#today .head{margin-bottom:12px;gap:5px;min-height:27px}
+#today .head h2{font-size:19px;font-weight:660;letter-spacing:-.035em;line-height:1.35}
+#today .date{font-size:14px;font-weight:450;letter-spacing:-.01em;color:var(--muted);margin-left:7px}
+#today .meta{color:var(--muted);font-size:13px;font-weight:500}
+#today .plan{border-radius:18px;overflow:hidden;background:var(--s1);box-shadow:0 0 0 1px #ffffff0a}
+#today .hero{background:#17232d;position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;min-height:272px;padding:30px}
+#today .art{height:100%;width:100%;position:absolute;inset:0;z-index:-3}
+#today .hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#121b24 0%,#111b24f5 19%,#111c29c4 40%,#111c2988 52%,#121b2410 67%,transparent);z-index:-1}
+#today .sport{font-size:12px;letter-spacing:.12em;text-transform:uppercase;font-weight:730;color:var(--tone)}
+#today .sport svg.ico{width:26px;height:26px}
+#today h1{font-size:clamp(36px,6.2vw,50px);letter-spacing:-.036em;line-height:1.02;font-weight:670;margin:13px 0 9px;text-wrap:balance}
+#today .numbers{font-size:20px;font-weight:560;letter-spacing:-.025em;gap:11px;color:#fff}
+#today .sep{display:inline-block;width:4px;height:4px;border-radius:10px;background:#c3cbd2}
+#today .numbers span:last-child{font-weight:450;font-size:17px}
+#today .action{margin-top:24px;display:inline-flex;align-items:center;gap:12px;background:#f5f7f4;color:#10151c;font-size:14px;font-weight:650;min-height:42px;border-radius:24px;padding:0 16px}
+#today .action:hover{background:#fff;box-shadow:0 0 0 3px #ffffff30}
+#today .action svg.ico{width:16px;height:16px}
+#today .second{width:100%;padding:17px 22px;gap:14px;text-align:left;border-block:1px solid var(--border)}
+#today .tile{display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 12%,transparent);width:40px;height:40px;flex:none;border-radius:12px;color:var(--tone)}
+#today .tile svg.ico{width:24px;height:24px}
+#today .second b{font-size:17px;font-weight:610;letter-spacing:-.025em;flex:1}
+#today .second .time{font-size:15px;color:var(--ink2)}
+#today .chev{color:var(--muted);display:flex}
+#today details[open] .chev{transform:rotate(180deg)}
+#today .cue{font-size:15px;color:var(--ink2);line-height:1.5;display:flex;gap:11px;padding:18px 22px;align-items:flex-start}
+#today .cue svg.ico{color:var(--orange);margin-top:1px}
+#today .cue strong{font-weight:650;color:var(--fg)}
+#today .steps{padding:18px 22px;border-top:1px solid var(--border);background:#131a22}
+#today .rail{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+#today .day{color:var(--muted);display:flex;flex-direction:column;justify-content:center;align-items:center;border:1px solid var(--border);border-radius:13px;gap:4px;min-height:90px;background:var(--s1);font-size:13px}
+#today .day[aria-pressed=true]{color:#fff;border-color:var(--orange);background:#ff8c5816}
+#today .day[aria-pressed=true] .dow{color:var(--orange)}
+#today .day .num{font-size:18px;color:var(--fg);font-weight:590;line-height:1.2}
+#today .day .mini{display:flex;gap:3px;margin-top:3px;align-items:center}
+#today .mini svg.ico{width:19px;height:19px}
+#today .day .long,#today .day .status{display:none}
+#today .vitals{display:grid;grid-template-columns:repeat(3,1fr);background:var(--s1);border:1px solid var(--border);border-radius:16px;padding:18px 0;row-gap:20px}
+#today .metric{padding:0 0 0 20px}
+#today .metric:not(:nth-child(3n+1)){border-left:1px solid #303842}
+#today .metric .lbl{color:var(--ink2);font-size:14px;gap:7px}
+#today .metric .lbl svg.ico{color:var(--tone);width:18px;height:18px}
+#today .metric b{display:block;font-size:26px;letter-spacing:-.04em;line-height:1.25;margin-top:6px;font-weight:620}
+#today .metric small{font-size:16px;letter-spacing:0;font-weight:450;color:var(--muted)}
+@media(min-width:940px){
+ #today .layout{grid-template-columns:minmax(0,1.95fr) minmax(302px,1fr);grid-template-areas:"main week" "health week";gap:22px 28px}
+ #today .hero{min-height:298px}
+ #today h1{font-size:clamp(39px,4.4vw,50px)}
+ #today .rail{display:flex;flex-direction:column;gap:3px}
+ #today .day{flex-direction:row;gap:7px;background:none;border:1px solid transparent;padding:10px;min-height:75px;text-align:left}
+ #today .day .dow{width:28px}
+ #today .day .num{width:24px;font-size:16px}
+ #today .day .mini{display:none}
+ #today .day .long{display:flex;flex-direction:column;flex:1;gap:4px;color:var(--fg);font-size:14px;font-weight:520}
+ #today .day .long svg.ico{width:18px;height:18px}
+ #today .day .status{display:block;width:18px;color:var(--mint)}
+ #today .day .status svg.ico{width:17px;height:17px}
+ #today .day:not([aria-pressed=true]):not(:last-child){border-bottom-color:var(--border);border-radius:0}
+}
+@media(max-width:570px){
+ #today .hero{min-height:258px;padding:20px 16px}
+ #today .hero:before{background:linear-gradient(90deg,#101a24fb,#111b24c0 43%,#111c2900 75%),linear-gradient(0deg,#111b2480,transparent 48%)}
+ #today h1{font-size:clamp(32px,9.5vw,44px);max-width:5.1em;margin:10px 0 8px}
+ #today .sport{font-size:11px}
+ #today .numbers{font-size:18px;gap:8px}
+ #today .numbers span:last-child{font-size:16px}
+ #today .action{margin-top:18px;font-size:13px;padding:0 14px;min-height:40px;gap:8px}
+ #today .second{gap:9px;padding:13px}
+ #today .tile{width:34px;height:34px;border-radius:10px}
+ #today .second b{font-size:16px}
+ #today .second .time{font-size:14px}
+ #today .cue{padding:15px;gap:8px;font-size:14px}
+ #today .rail{gap:4px}
+ #today .day{min-height:80px;border-radius:10px;font-size:12px;gap:3px}
+ #today .mini svg.ico{width:16px;height:16px}
+ #today .metric{padding-left:11px}
+ #today .metric b{font-size:21px}
+ #today .metric .lbl{font-size:12px;gap:4px}
+ #today .metric .lbl svg.ico{width:15px;height:15px}
+ #today .metric small{font-size:13px}
+ #today .steps{padding:14px}
+ #today .head{margin-bottom:9px}
+ #today .vitals{padding:14px 0}
+}
+@media(max-width:360px){
+ #today .second{gap:6px;padding:11px 9px}
+ #today .second b{font-size:14px}
+ #today .second .time{font-size:13px}
+ #today .metric{padding-left:7px}
+ #today .metric .lbl svg.ico{display:none}
+ #today .rail{gap:2px}
+ #today .mini{gap:0!important}
+ #today .mini svg.ico{width:14px;height:14px}
+}
+
+#today{--ink2:#ced6dc;--orange:var(--accent);--mint:var(--ok);font-size:15px;line-height:1.45;letter-spacing:-.012em;font-variant-numeric:tabular-nums}
+#today .layout{align-items:start;align-content:start}
+#today .main{scroll-margin-top:12px}
+#today .ico{width:21px;height:21px;flex:none;display:block}
+#today button,#today summary{cursor:pointer;letter-spacing:inherit;font-family:inherit}
+#today :where(button){border:0;background:none}
+#today summary{list-style:none}
+#today summary::-webkit-details-marker{display:none}
+#today .jump,#today .more{font-size:13px;font-weight:550;color:var(--orange);min-height:32px;padding:0 5px}
+#today .more{color:var(--ink2);gap:5px}
+#today .more .ico{width:16px;height:16px}
+#today button[aria-expanded=true] .chev{transform:rotate(180deg)}
+#today .second:hover,#today .more:hover,#today .day:hover{background:#ffffff09}
+#today .tone-bike,#today .tone-race,#today .tone-other{--tone:var(--orange)}
+#today .tone-run,#today .tone-rest{--tone:var(--mint)}
+#today .tone-strength{--tone:var(--str)}
+#today .tone-swim{--tone:var(--swim)}
+#today .tone-swim .art{filter:hue-rotate(185deg)}
+#today .tone-strength .art{filter:hue-rotate(245deg)}
+#today .tone-rest .art{filter:saturate(.65)}
+#today .day .ico{color:var(--tone,var(--ok))}
+#today .focus{max-width:66%;overflow-wrap:anywhere}
+#today .plan,#today .day{overflow-wrap:anywhere}
+#today .numbers{flex-wrap:wrap;row-gap:2px;line-height:1.25}
+#today .numbers span{white-space:nowrap}
+#today .numbers span:first-child{font-size:inherit;font-weight:inherit}
+#today .second .time{max-width:40%;text-align:right}
+#today .second small{color:var(--tone);font-size:13px;display:block}
+#today .steps{white-space:pre-line;line-height:1.6}
+#today .recorded{padding:14px 20px;color:var(--muted);border-top:1px solid var(--border)}
+#today .mini{flex-wrap:wrap;justify-content:center}
+#today .day .long .row{text-align:left}
+#today .health .strip{grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr))}
+#today .health .empty-note{margin-top:12px}
+#today .head h2{display:flex;flex-wrap:wrap;align-items:baseline}
+#today .head .meta,#today .head .a-ok{font-size:13px;text-align:right}
+#today .main,#today .week,#today .health{min-width:0}
+@media(max-width:570px){
+ #today .focus{max-width:74%}
+ #today .numbers{font-size:17px}
+ #today .layout{gap:16px}
+ #today .day .mini{gap:1px}
+ #today .date{font-size:12px}
+}
+
+#today .action .chev{color:inherit}
+#today .weekly{margin-top:20px;border-top:1px solid var(--border)}
+#today .weekly summary{padding:15px 0;font-size:16px;font-weight:600}
+#today .weekly summary:after{content:"+";float:right;color:var(--muted)}
+#today .weekly[open] summary:after{content:"−"}
+#today .weekly .sh{margin-top:0}
+#today .weekly .sh-note{font-size:13px}

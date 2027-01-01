@@ -2,36 +2,46 @@
 
 ## Direction
 
-Dark, data-focused, athletic. The aesthetic matches performance-tech tools like
-Garmin Connect's own dark mode: clean hierarchy, colour-coded by sport, numbers
-first. No gradients, no hero images, no decorative flourishes.
+Open on Today. Show the next workout, duration or distance, and any other
+sessions before the weekly overview. Keep the update time visible on phones.
+Use the inline Alpine illustration with a dark overlay behind the type.
+The illustration, sport icons, styles and interactions in `coach/ui/` are
+embedded once per HTML export.
+
+The day picker sits beside the session at 940px and above. On smaller screens
+it becomes a seven-day strip below the workout. Selecting another day hides the
+morning metrics. At midnight the picker returns to the current date. A stale
+snapshot keeps its warning until the page is refreshed.
+
+Week holds race, phase, pace and volume context. Detailed metrics and weekly
+changes expand on demand.
 
 ## Colour tokens
 
 ```css
 /* backgrounds — three layers */
---bg:     #070d14   /* page background */
---s1:     #0d1820   /* card surface */
---s2:     #132030   /* elevated / hover surface */
---border: #18293c   /* dividers and card borders */
+--bg:     #0d1218   /* page background */
+--s1:     #171d24   /* card surface */
+--s2:     #222c36   /* elevated / hover surface */
+--border: #2b343e   /* dividers and card borders */
 
 /* text */
---fg:     #ddeaf8   /* primary text */
---muted:  #4f6880   /* secondary labels, metadata */
---dim:    #243344   /* disabled, empty states */
+--fg:     #f6f7f5   /* primary text */
+--muted:  #a6b0b8   /* secondary labels, metadata */
+--dim:    #8e9aa6   /* disabled, empty states */
 
 /* interactive */
---accent: #4d8ef0   /* tabs, links, today highlight */
+--accent: #ff9162   /* tabs, links, today highlight */
 
 /* sport colours (used consistently everywhere) */
---run:    #1cc47a   /* running — green */
---bike:   #f09530   /* cycling — amber */
---swim:   #38b5e5   /* swimming — sky blue */
---str:    #9b72e8   /* strength — violet */
+--run:    #81dfba   /* running — green */
+--bike:   #ff9162   /* cycling — amber */
+--swim:   #81ceff   /* swimming — sky blue */
+--str:    #bfabff   /* strength — violet */
 
 /* status */
 --warn:   #f0a030   /* race countdown, warnings */
---ok:     #1cc47a   /* done, success (same as --run) */
+--ok:     #81dfba   /* done, success (same as --run) */
 ```
 
 ## Typography
@@ -40,7 +50,7 @@ System font stack: `-apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-se
 
 | Role | Size | Weight | Other |
 |------|------|--------|-------|
-| Page title | 1rem | 700 | `letter-spacing: -.01em` |
+| Workout | 32–50px | 670 | balanced line breaks |
 | Section heading | .71rem | 600 | uppercase, `letter-spacing: .08em` |
 | Stat big number | 1.65rem | 700 | `letter-spacing: -.03em`, tabular-nums |
 | Card label | .67rem | 600 | uppercase, `letter-spacing: .07em` |
@@ -84,7 +94,7 @@ System font stack: `-apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-se
 
 ### Tab bar
 - Horizontal scroll on narrow screens (hidden scrollbar).
-- Active tab: `--s2` background, `--fg` text.
+- Active tab uses the accent colour with a tinted background.
 - Inactive: `--muted` text, no background.
 
 ## Spacing
@@ -96,7 +106,7 @@ System font stack: `-apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-se
 
 ## Layout
 
-- Max-width: 980px, centred.
+- Max-width: 1120px, centred.
 - Stat grid: `repeat(auto-fill, minmax(175px, 1fr))` — 4 cards across on desktop.
 - Week grid: `repeat(auto-fill, minmax(194px, 1fr))` — 4–5 cards across.
 - Decision list: single column.
@@ -104,5 +114,4 @@ System font stack: `-apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-se
 
 ## Single-theme
 
-The dashboard is a personal localhost tool always viewed on Mario's own machine.
-It uses a single dark theme; no light-mode support is needed.
+Local and published dashboards share the same dark theme.

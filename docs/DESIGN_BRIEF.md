@@ -9,7 +9,8 @@ The illustration, sport icons, styles and interactions in `coach/ui/` are
 embedded once per HTML export.
 
 The day picker sits beside the session at 940px and above. On smaller screens
-it becomes a seven-day strip below the workout. Selecting another day hides the
+it becomes a seven-day strip above the workout so it stays put as days change.
+Plan and Done switch between scheduled sessions and recorded activities. Selecting another day hides the
 morning metrics. At midnight the picker returns to the current date. A stale
 snapshot keeps its warning until the page is refreshed.
 

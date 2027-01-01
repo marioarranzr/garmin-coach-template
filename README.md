@@ -711,8 +711,10 @@ added an AI key. From then on it runs on its own every morning.
 `python -m coach dashboard` starts a small web server on your own computer and
 opens `http://localhost:8765`. Today opens with your next session and lists any other workouts for
 the day. Expand a session to read its instructions. Pick a day in the week strip to
-preview its plan or check what you logged. **Back to today** returns to today's
-plan and morning metrics. Week shows race and phase information, training paces,
+preview its plan or check what you logged. Switch **This week** between **Plan**
+and **Done** to see scheduled workouts or recorded activities. **Plan changes**
+keeps sessions removed from the calendar separate from the active plan.
+Select **↩ Today** to return to today's plan and morning metrics. Week shows race and phase information, training paces,
 weekly targets and both weeks of workouts. Log includes the 12-week running chart.
 
 It reads your Garmin, Todoist and Strava data live each time the page loads

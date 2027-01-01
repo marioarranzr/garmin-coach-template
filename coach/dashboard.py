@@ -198,7 +198,7 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
                     and not a.get("followed")]
             if runs:
                 max(runs, key=lambda a: a["distance_km"])["followed"] = planned[0]
-        shown = [a for a in done if (a.get("distance_km") or 0) > 0 or (a.get("duration_min") or 0) >= 10]
+        shown = [a for a in done if (a.get("distance_km") or 0) > 0 or (a.get("duration_min") or 0) > 0]
         projected = False
         if not entries and project and horizon and day > horizon:
             planned, projected = project(day), True
@@ -222,7 +222,8 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
                 if entry.get("workoutId"):
                     texts.append((title, text))
                 sessions[title] = today_view.session(entry, workout, _clean_desc(text))
-        unavailable = not planned and (day.year, day.month) in getattr(cal, "failed", set())
+        removed = [e["session"]["title"] for e in entries if e.get("skipped")]
+        unavailable = not any(t not in removed for t in planned) and (day.year, day.month) in getattr(cal, "failed", set())
         out.append({
             "date": day.isoformat(),
             "status": status,
@@ -233,6 +234,10 @@ def _day_rows(cal: Calendar, acts: list[dict], start: dt.date, days: int, today:
             "planned": planned,
             "description": _merge_descriptions(texts),
             "sessions": sessions,
+            # Keep the original plan for reviews and activity matching. The UI shows
+            # these superseded sessions separately from what is still scheduled.
+            "removed": removed,
+            "recorded": [_recorded_activity(a) for a in shown],
             "draft": bool(draft and entries),
             "unavailable": unavailable,
             "followed": [title for title in planned if title in followed],
@@ -252,6 +257,21 @@ def _act_status(a: dict) -> str:
     return "part" if (a.get("plan_score") or 0) >= PARTIAL_FROM else ""
 
 
+def _recorded_activity(a: dict) -> dict:
+    """Actual measurements, kept separate from the workout's estimated duration and distance."""
+    sport = a.get("sport") or "other"
+    name = a.get("name") or sport.replace("_", " ").title()
+    if _COACH_PREFIX.match(name):
+        # A watch activity name can include the planned distance or time.
+        name = _re.sub(r",? \d+(?:\.\d+)?(?:'| km| m)(?: \(optional\))?$", "", _clean_name(name))
+    if _is_bike(sport):
+        sport = "bike"
+    elif sport == "strength_training":
+        sport = "strength"
+    return {"sport": sport, "name": name, "duration_min": a.get("duration_min") or 0,
+            "distance_km": a.get("distance_km") or 0, "status": _act_status(a)}
+
+
 def _done_items(d: dict, sep: str) -> str:
     """The day's activities, each coloured by how it matches the plan."""
     marks = d.get("done_status") or [""] * len(d["done"])
@@ -261,7 +281,7 @@ def _done_items(d: dict, sep: str) -> str:
 def _done_text(a: dict, sep: str, sep2: str) -> str:
     """"Name — 5.6 km, 33'" (no km for strength and the like)."""
     km = f"{a['distance_km']:g} km{sep2}" if (a.get("distance_km") or 0) > 0 else ""
-    return f"{a.get('name') or a['sport']}{sep}{km}{a['duration_min']:.0f}'"
+    return f"{a.get('name') or a['sport']}{sep}{km}{a.get('duration_min') or 0:.0f}'"
 
 
 def _strength_workouts(cal: Calendar, today: dt.date) -> list[dict]:
@@ -596,6 +616,8 @@ def _day_card(d: dict, compact: bool = False) -> str:
 def _act_row(a: dict) -> str:
     sport = a["sport"].lower()
     dist = f'{a["distance_km"]:g}&nbsp;km' if a.get("distance_km") else "&#8212;"
+    if sport == "swim" and a.get("distance_km"):
+        dist = f'{a["distance_km"] * 1000:g}&nbsp;m'
     dur = f'{a["duration_min"]:.0f}&#x2032;' if a.get("duration_min") else "&#8212;"
     te = f'{a["aerobic_te"]:.1f}' if a.get("aerobic_te") else "&#8212;"
     date_str = dt.date.fromisoformat(a["date"]).strftime("%d %b")
@@ -936,17 +958,18 @@ def _day_parts(d: dict) -> tuple[str, str, str, str]:
         cls, badge = "day-past", ""
     else:
         cls, badge = "", ""
-    planned = " + ".join(_e(p) for p in d["planned"]) or ("Plan unavailable" if d.get("unavailable") else "Rest")
+    planned = " + ".join(_e(p) for p in today_view.active_titles(d)) or ("Plan unavailable" if d.get("unavailable") else "Rest")
     if d.get("projected"):
         planned += ' <span class="proj-tag">projected</span>'
         cls += " projected"
     done_html = ""
-    if d["done"]:
-        items = _done_items(d, " &nbsp;·&nbsp; ")
-        done_html = f'<div class="done-row">&#10003;&nbsp;{items}</div>'
-    elif d["is_past"] and not d["planned"]:
-        done_html = '<div class="rest-row">Rest</div>'
-    return cls, badge, planned, done_html
+    if d.get("recorded"):
+        items = "".join(f'<div class="a-{a["status"] or "none"}">{_e(a["name"])} · {today_view.actual_metrics(a)}</div>'
+                        for a in d["recorded"])
+        done_html = f'<div class="done-row"><small class="muted">Recorded</small>{items}</div>'
+    elif d["done"]:
+        done_html = f'<div class="done-row">{_done_items(d, "<br>")}</div>'
+    return cls, badge, planned, done_html + today_view.plan_changes(d)
 
 
 def _day_label(d: dict) -> tuple[str, str]:
@@ -1274,12 +1297,22 @@ _PAGE = (
     '  padding: 8px 10px; margin-top: 6px; line-height: 1.5;\n'
     '}\n'
     '.empty-note { color: var(--muted); font-size: .83rem; }\n'
-    '.ftr {\n'
-    '  color: var(--dim); font-size: .71rem; margin-top: 40px;\n'
-    '  padding-top: 12px; border-top: 1px solid var(--border);\n'
+    '@media (max-width: 600px) {\n'
+    '  .hdr-meta .btn[data-repo]{display:none}\n'
+    '  .prog-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}\n'
+    '  .prog-item{min-width:0;padding:11px}.prog-labels{flex-wrap:wrap;gap:4px}\n'
+    '  .act-table td,.act-table th{padding-inline:5px} .act-table td:nth-child(2){overflow-wrap:anywhere}\n'
+    '  .act-table th{font-size:.6rem} .filter-btn{min-height:32px}\n'
+    '  .hist-chart text{font-size:23px}.hist-chart text:not(:nth-of-type(3n+1)){display:none}\n'
     '}\n'
+    '@media (max-width:700px){.ex-grid:not(.c1){grid-template-columns:repeat(2,minmax(0,1fr))}.ex{overflow-wrap:anywhere}}\n'
+    '.plan-changes{padding:12px 0;font-size:14px;line-height:1.55;color:var(--muted)}\n'
+    '.plan-changes summary{cursor:pointer;color:var(--fg);font-weight:550}\n'
+    '.plan-changes ul{padding-left:20px;margin-top:6px}\n'
     '@media (max-width: 500px) {\n'
-    '  .strip { grid-template-columns: repeat(2,1fr); }\n'
+    '  .strip { grid-template-columns: repeat(2,minmax(0,1fr)); overflow-wrap:anywhere }\n'
+    '  #week .strip-item{padding:11px} #week .strip-val span:not([data-race]){display:block;font-size:13px;margin:5px 0}\n'
+    '  #week .pace-lbl{display:inline-block} #week .day-body{overflow-wrap:anywhere}\n'
     '  .hdr-meta { gap:6px } .btn{min-height:36px;max-width:125px} .hdr-ts{font-size:12px}\n'
     '  .strip-val { font-size: 1.1rem; }\n'
     '  .day-row { grid-template-columns: 56px 1fr; gap: 8px; }\n'
@@ -1354,9 +1387,6 @@ _PAGE = (
     '</section>\n'
     '\n'
     '<div id="chart-tip"></div>\n'
-    '<footer class="ftr">\n'
-    '  Garmin Coach &middot; updated a few times a day via GitHub Actions\n'
-    '</footer>\n'
     '</div>\n'
     '\n'
     '<script>\n'
@@ -1518,7 +1548,7 @@ def _insight_tabs(data: dict, private: bool) -> tuple[str, str, str]:
         return (f'<button class="tab{" active" if on else ""}" data-tab="{key}" onclick="showTab(this)">'
                 f'{label}</button>\n')
 
-    session = today_view.plan(data, _done_items)
+    session = today_view.plan(data)
     pages = [("today", IH.today_tab(ins, private, session) if ins else f'<div class="layout">{session}</div>')]
     after = ""
     if ins:

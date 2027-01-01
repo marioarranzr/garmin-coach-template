@@ -25,7 +25,7 @@ def icon(name: str) -> str:
 
 def session(entry: dict, workout: dict, text: str) -> dict:
     """Only show a single HR zone when the workout really has one steady step."""
-    result = dict(entry["session"], text=text, skipped=bool(entry.get("skipped")))
+    result = dict(entry["session"], text=text)
     steps = [st for seg in workout.get("workoutSegments") or [] for st in seg.get("workoutSteps") or []]
     if len(steps) == 1:
         step = steps[0]
@@ -38,9 +38,22 @@ def session(entry: dict, workout: dict, text: str) -> dict:
     return result
 
 
+def active_titles(day: dict) -> list[str]:
+    return [title for title in day["planned"] if title not in day.get("removed", [])]
+
+
+def plan_changes(day: dict) -> str:
+    removed = day.get("removed")
+    if not removed:
+        return ""
+    items = "".join(f"<li>{escape(title)}</li>" for title in removed)
+    return ('<details class="plan-changes"><summary>Plan changes</summary>'
+            f'<p>Removed from the original plan</p><ul>{items}</ul></details>')
+
+
 def _cards(day: dict) -> list[dict]:
     cards = []
-    for title in day["planned"]:
+    for title in active_titles(day):
         s = day.get("sessions", {}).get(title) or session_from(title)
         sport = s["sport"] if s["sport"] in SPORTS else "other"
         if s["kind"] == "rest":
@@ -59,28 +72,25 @@ def _cards(day: dict) -> list[dict]:
             metrics.append(f"{'≈ ' if km else ''}{minutes:g} min")
         if s.get("zone"):
             metrics.append(f"Zone {s['zone']}")
-        badge = ("Done" if title in day.get("followed", []) else "Skipped" if s.get("skipped")
-                 else "Optional" if s.get("optional") else "")
+        badge = ("Done" if title in day.get("followed", []) else "Optional" if s.get("optional") else "")
         cards.append(dict(name=name, sport=sport, metrics=metrics, text=s.get("text", ""), badge=badge,
-                          minutes=minutes, optional=s.get("optional"), skipped=s.get("skipped"), distance=bool(km)))
+                          minutes=minutes, optional=s.get("optional"), distance=bool(km)))
     if not cards:
         missing = day.get("unavailable")
         cards.append(dict(name="Plan unavailable" if missing else "Rest day", sport="other" if missing else "rest",
                           metrics=["Check Garmin"] if missing else ["No workout scheduled"], text="", badge=""))
     # The next required session takes precedence over optional or finished ones.
-    cards.sort(key=lambda c: (c["badge"] in ("Skipped", "Done"), bool(c.get("optional"))))
+    cards.sort(key=lambda c: (c["badge"] == "Done", bool(c.get("optional"))))
     return cards
 
 
 def _summary(day: dict, cards: list[dict]) -> str:
-    if day.get("status") == "ok" and all(c["badge"] == "Done" for c in cards):
+    if cards and all(c["badge"] == "Done" for c in cards):
         return "Completed"
     if day.get("projected"):
         return "Projected"
     if day.get("draft"):
         return "Draft"
-    if any(c.get("skipped") for c in cards):
-        return "Plan changed"
     if len(cards) > 1:
         done = sum(c["badge"] == "Done" for c in cards)
         if done:
@@ -96,6 +106,8 @@ def _hero(card: dict, key: str) -> str:
     sport = card["sport"]
     rider = {"bike": '<use href="#rider"/>', "run": '<use href="#runner"/>'}.get(sport, "")
     numbers = '<i class="sep"></i>'.join(f'<span>{escape(v)}</span>' for v in card["metrics"])
+    if card["badge"] == "Done":
+        numbers = f'<small>Planned</small>{numbers}' if numbers else ""
     badge = " · " + card["badge"] if card["badge"] else ""
     action = ""
     if card["text"]:
@@ -121,13 +133,43 @@ def _extra(card: dict) -> str:
             f'<div class="steps">{escape(card["text"])}</div></details>')
 
 
-def _day(day: dict, cards: list[dict], done_items) -> str:
+def actual_metrics(a: dict) -> str:
+    km, minutes = a["distance_km"], a["duration_min"]
+    parts = []
+    if km:
+        parts.append(f"{km * 1000:g} m" if a["sport"] == "swim" else f"{km:g} km")
+    if minutes:
+        parts.append(f"{minutes:.0f} min" if minutes >= 1 else f"{minutes * 60:.0f} sec")
+    return " · ".join(parts)
+
+
+def _activity_icon(a: dict) -> str:
+    sport = a["sport"] if a["sport"] in SPORTS else "other"
+    return f'<span class="tone-{sport}">{icon(sport)}</span>'
+
+
+def _recorded(day: dict) -> str:
+    activities = day.get("recorded", [])
+    minutes = sum(a["duration_min"] for a in activities)
+    total = f"{minutes:.0f} min total" if len(activities) > 1 and all(a["duration_min"] for a in activities) else ""
+    rows = []
+    for a in activities:
+        match = {"ok": "Matched plan", "part": "Partial match"}.get(a["status"], "Other activity")
+        rows.append(f'<div class="row actual">{_activity_icon(a)}'
+                    f'<div><b>{escape(a["name"])}</b><small class="a-{a["status"] or "none"}">{match}</small></div>'
+                    f'<span class="measured">{actual_metrics(a)}</span></div>')
+    if not activities:
+        rows.append('<p class="empty-log">No activities recorded</p>')
+    return (f'<section class="recorded"><div class="row spread"><h3>Recorded</h3><span>{total}</span></div>'
+            + "".join(rows) + '</section>')
+
+
+def _day(day: dict, cards: list[dict]) -> str:
     date = dt.date.fromisoformat(day["date"])
     title = "Today" if day["is_today"] else date.strftime("%A")
     summary = _summary(day, cards)
     meta = "a-ok" if summary == "Completed" else "meta"
     more = "".join(_extra(c) for c in cards[1:])
-    done = f'<div class="recorded">Logged · {done_items(day, " · ")}</div>' if day["done"] else ""
     # Keep the complete instructions in each disclosure even when a note is long.
     first = (day.get("description") or "").strip().split("\n", 1)[0]
     cue = ""
@@ -138,7 +180,8 @@ def _day(day: dict, cards: list[dict], done_items) -> str:
     return (f'<article data-only="{date}"{"" if day["is_today"] else " hidden"}>'
             f'<div class="row spread head"><h2><span class="relative">{title}</span>'
             f'<span class="date"><span class="weekday">{date:%a}, </span>{date.day} {date:%b}</span></h2><span class="{meta}">{summary}</span></div>'
-            f'<div class="plan">{_hero(cards[0], f"work-{date}")}{more}{done}{cue}</div></article>')
+            f'<div class="plan">{_hero(cards[0], f"work-{date}")}{more}{cue}{plan_changes(day)}</div>'
+            f'{_recorded(day)}</article>')
 
 
 def _button(day: dict, cards: list[dict]) -> str:
@@ -148,16 +191,30 @@ def _button(day: dict, cards: list[dict]) -> str:
         mark = f'<span class="tone-{c["sport"]}">{icon(c["sport"])}</span>'
         mini.append(mark)
         full.append(f'<span class="row">{mark}{escape(c["name"])}{" (optional)" if c.get("optional") else ""}</span>')
-    status = icon("check") if day.get("status") == "ok" else ""
-    titles = day["planned"] or [cards[0]["name"]]
-    label = ", ".join([date.strftime("%A %d %B"), *titles, _summary(day, cards)]).strip(", ")
+    summary = _summary(day, cards)
+    status = icon("check") if summary == "Completed" else ""
+    actual = day.get("recorded", [])
+    icons = "".join(_activity_icon(a) for a in actual)
+    minutes = sum(a["duration_min"] for a in actual)
+    if minutes >= 1:
+        icons += f'<small>{minutes:.0f} min</small>'
+    rows = "".join(f'<span class="row">{_activity_icon(a)}<span>{escape(a["name"])}</span>'
+                   f'<small>{actual_metrics(a)}</small></span>' for a in actual)
+    if not actual:
+        rows = '<span class="empty-log">No activities recorded</span>'
+    overview = ", ".join(f'{a["name"]} {actual_metrics(a)}' for a in actual) or "No activities recorded"
+    recorded_label = escape(f'{date:%A %d %B}, {overview}')
+    titles = active_titles(day) or [cards[0]["name"]]
+    label = ", ".join([date.strftime("%A %d %B"), *titles, summary]).strip(", ")
     return (f'<button class="day" data-pick="{date}" aria-pressed="{str(day["is_today"]).lower()}" '
-            f'aria-label="{escape(label)}"><span class="dow">{date:%a}</span><span class="num">{date.day}</span>'
-            f'<span class="mini">{"".join(mini)}</span><span class="long">{"".join(full)}</span>'
-            f'<span class="status">{status}</span></button>')
+            f'aria-label="{escape(label)}" data-plan="{escape(label)}" data-done="{recorded_label}">'
+            f'<span class="dow">{date:%a}</span><span class="num">{date.day}</span>'
+            f'<span class="mini schedule">{"".join(mini)}</span><span class="long schedule">{"".join(full)}</span>'
+            f'<span class="status schedule">{status}</span>'
+            f'<span class="mini log">{icons or "—"}</span><span class="long log">{rows}</span></button>')
 
 
-def plan(data: dict, done_items) -> str:
+def plan(data: dict) -> str:
     pages, rails = [], []
     for week in (data["this_week"], data["upcoming"]):
         if not week:
@@ -165,13 +222,14 @@ def plan(data: dict, done_items) -> str:
         buttons = []
         for day in week:
             cards = _cards(day)
-            pages.append(_day(day, cards, done_items))
+            pages.append(_day(day, cards))
             buttons.append(_button(day, cards))
-        start, end = (dt.date.fromisoformat(d["date"]) for d in (week[0], week[-1]))
         hidden = "" if any(d["is_today"] for d in week) else " hidden"
         rails.append(f'<div class="week"{hidden}><div class="row spread head"><h2>This week</h2>'
-                     f'<span class="meta">{start.day} {start:%b} – {end.day} {end:%b}</span>'
-                     '<button class="jump" hidden>Back to today</button></div>'
+                     '<button class="jump" hidden aria-label="Back to today">↩ Today</button>'
+                     '<div class="modes row" role="group" aria-label="Week view">'
+                     '<button data-mode="plan" aria-pressed="true">Plan</button>'
+                     '<button data-mode="done" aria-pressed="false">Done</button></div></div>'
                      f'<div class="rail" role="group" aria-label="Choose a training day">{"".join(buttons)}</div></div>')
     return (ART + '<div class="main" aria-live="polite">' + "".join(pages)
             + '<p id="no-day" hidden>No plan for today yet. Update the dashboard to check again.</p></div>'

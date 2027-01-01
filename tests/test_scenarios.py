@@ -2012,6 +2012,45 @@ def test_today_does_not_invent_workouts_or_targets():
     assert "zone" not in T.session({"session": {}}, workout, "")
 
 
+def test_dashboard_separates_removed_workouts_from_the_current_plan():
+    from coach import dashboard as D, today_view as T
+    from coach.calendar import Calendar
+    day = dt.date(2026, 10, 14)
+    titles = ["Recovery spin 30'", "Strength & core 28'"]
+    cal = Calendar(FakeGarmin(day), CFG, {day.isoformat(): [{"title": title} for title in titles]})
+    row = D._day_rows(cal, [], day, 1, day, full_text=True)[0]
+    assert row["planned"] == titles and row["removed"] == titles
+    assert T.active_titles(row) == [] and T._cards(row)[0]["name"] == "Rest day"
+    page = T.plan({"this_week": [row], "upcoming": []})
+    assert "Skipped" not in page and "Plan changed" not in page and "No activities recorded" in page
+    for view in (page, D._week_row(row)):
+        assert "Plan changes" in view and view.count("Recovery spin") == 1
+        assert "Recovery spin" in view.split("Plan changes")[1].split("</details>")[0]
+    row["removed"] = titles[:1]
+    assert [c["name"] for c in T._cards(row)] == ["Strength & core"]
+    row["unavailable"], row["removed"] = True, titles
+    assert T._cards(row)[0]["name"] == "Plan unavailable"
+
+
+def test_dashboard_shows_each_activity_with_actual_measurements():
+    from coach import dashboard as D, today_view as T
+    from coach.calendar import Calendar
+    day = dt.date(2026, 10, 15)
+    activities = [
+        dict(date=day.isoformat(), name="Pool Swim", sport="swim", distance_km=.6, duration_min=13, followed="Swim"),
+        dict(date=day.isoformat(), name="Elliptical <easy>", sport="other", distance_km=0, duration_min=30),
+        dict(date=day.isoformat(), name="Coach · Strength & core 28'", sport="strength", duration_min=6, plan_score=.5),
+    ]
+    row = D._day_rows(Calendar(FakeGarmin(day), CFG), activities, day, 1, day)[0]
+    assert [a["name"] for a in row["recorded"]] == ["Pool Swim", "Elliptical <easy>", "Strength & core"]
+    page = T.plan({"this_week": [row], "upcoming": []})
+    assert 'data-mode="done"' in page and "49 min total" in page
+    assert "Matched plan" in page and "Partial match" in page and "Other activity" in page
+    for view in (page, D._week_row(row)):
+        assert "600 m · 13 min" in view and "30 min" in view and "6 min" in view
+        assert "Elliptical &lt;easy&gt;" in view and "<easy>" not in view
+
+
 def test_the_coach_is_told_what_you_asked_for_and_you_are_told_what_it_understood():
     from coach import notify
     from coach.ai import build_context

@@ -695,6 +695,8 @@ Either way, a run publishes only when something on the page changed.
 the address). The page is then encrypted and also shows sleep, HRV, resting heart rate and body data. Without it
 those are left out, along with free-text workout notes that can contain health details.
 Tabs include Today, Week, Goals, Body (private only), Trends, Log and Strength.
+The dashboard embeds the exercise photos and diagrams for the Strength tab,
+so they also load offline.
 
 The page shows your training status, this week's plan with coaching reasoning, the 12-week trend and your
 activities, and is updated after each daily run. Add it to your phone's home screen as a web clip

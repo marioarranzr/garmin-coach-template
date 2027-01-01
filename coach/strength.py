@@ -18,6 +18,8 @@ reps and weight on screen; the watch counts the reps); rests are timed.
 """
 from __future__ import annotations
 
+import base64
+from pathlib import Path
 import re as _re
 
 from .planner import Phase, Session
@@ -540,74 +542,47 @@ def make_strength(kind: str, phase: Phase, wk: int = 0, spare_shoulders: bool = 
                    None, m, detail, steps, how=how_text, brief=brief)
 
 
-# A picture per exercise for the dashboard: the free-exercise-db collection (public domain),
-# loaded from GitHub. Exercises with no good match have no picture.
-_IMG = "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/{}/0.jpg"
+# Bundle thumbnails with each exported dashboard so Strength also works offline.
+_ART = Path(__file__).with_name("ui") / "strength"
 IMAGE = {
-    "Walking lunge": "Bodyweight_Walking_Lunge", "Press-up walk-out": "Inchworm",
-    "Front squat": "Front_Squat_Clean_Grip", "Step-up onto box (50 cm)": "Dumbbell_Step_Ups",
-    "Raised-leg hip thrust": "Single_Leg_Glute_Bridge", "Bulgarian split squat (rear foot on box)": "Split_Squats",
-    "Single-leg calf raise": "Calf_Raise_On_A_Dumbbell", "Hanging leg raise": "Hanging_Leg_Raise",
-    "Side plank": "Side_Bridge", "Box jump (50 cm), step down": "Front_Box_Jump", "Lateral bound": "Lateral_Bound",
-    "Split squat jump": "Split_Jump", "Pogo hop": "Rope_Jumping", "Pull-up": "Pullups", "Hurdle hops": "Hurdle_Hops",
-    "Bent-over barbell row": "Bent_Over_Barbell_Row", "Press-up": "Pushups", "Dead bug": "Dead_Bug",
-    "Single-arm snatch": "One-Arm_Kettlebell_Snatch", "Standing side bend": "Dumbbell_Side_Bend",
-    "Glute bridge march": "Butt_Lift_Bridge", "Superman hold": "Superman",
-    "Goblet squat": "Goblet_Squat", "Romanian deadlift": "Romanian_Deadlift",
-    "Hip thrust, shoulders on the box": "Barbell_Hip_Thrust", "Russian twist": "Russian_Twist",
-    "Mountain climber": "Mountain_Climbers", "Chin-up": "Chin-Up", "Arnold press": "Arnold_Dumbbell_Press",
-    "Single-arm dumbbell row": "One-Arm_Dumbbell_Row", "Reverse lunge": "Dumbbell_Lunges",
-    "Bicycle crunch": "Air_Bike", "V-up": "Jackknife_Sit-Up", "Diamond press-up": "Push-Ups_-_Close_Triceps_Position",
-    "Press-up, feet on the box": "Decline_Push-Up", "Curtsy lunge": "Crossover_Reverse_Lunge",
-    "Box drop and stick": "Depth_Jump_Leap", "Seated calf raise": "Barbell_Seated_Calf_Raise",
-    "Lateral step-up onto box": "Step-up_with_Knee_Raise",
+    "Walking lunge": "Bodyweight_Walking_Lunge.webp", "Press-up walk-out": "Inchworm.webp",
+    "Front squat": "Front_Squat_Clean_Grip.webp", "Step-up onto box (50 cm)": "Dumbbell_Step_Ups.webp",
+    "Raised-leg hip thrust": "Single_Leg_Glute_Bridge.webp", "Bulgarian split squat (rear foot on box)": "Split_Squats.webp",
+    "Single-leg calf raise": "Calf_Raise_On_A_Dumbbell.webp", "Hanging leg raise": "Hanging_Leg_Raise.webp",
+    "Side plank": "Side_Bridge.webp", "Box jump (50 cm), step down": "Front_Box_Jump.webp", "Lateral bound": "Lateral_Bound.webp",
+    "Split squat jump": "Split_Jump.webp", "Pogo hop": "Rope_Jumping.webp", "Pull-up": "Pullups.webp", "Hurdle hops": "Hurdle_Hops.webp",
+    "Bent-over barbell row": "Bent_Over_Barbell_Row.webp", "Press-up": "Pushups.webp", "Dead bug": "Dead_Bug.webp",
+    "Single-arm snatch": "One-Arm_Kettlebell_Snatch.webp", "Standing side bend": "Dumbbell_Side_Bend.webp",
+    "Glute bridge march": "Butt_Lift_Bridge.webp", "Superman hold": "Superman.webp",
+    "Goblet squat": "Goblet_Squat.webp", "Romanian deadlift": "Romanian_Deadlift.webp",
+    "Hip thrust, shoulders on the box": "Barbell_Hip_Thrust.webp", "Russian twist": "Russian_Twist.webp",
+    "Mountain climber": "Mountain_Climbers.webp", "Chin-up": "Chin-Up.webp", "Arnold press": "Arnold_Dumbbell_Press.webp",
+    "Single-arm dumbbell row": "One-Arm_Dumbbell_Row.webp", "Reverse lunge": "Dumbbell_Lunges.webp",
+    "Bicycle crunch": "Air_Bike.webp", "V-up": "Jackknife_Sit-Up.webp", "Diamond press-up": "Push-Ups_-_Close_Triceps_Position.webp",
+    "Press-up, feet on the box": "Decline_Push-Up.webp", "Curtsy lunge": "Crossover_Reverse_Lunge.webp",
+    "Box drop and stick": "Depth_Jump_Leap.webp", "Seated calf raise": "Barbell_Seated_Calf_Raise.webp",
+    "Lateral step-up onto box": "Step-up_with_Knee_Raise.webp",
+    "Single-leg RDL with knee drive": "Single_leg_RDL_with_knee_drive.svg",
+    "Single-leg RDL": "Single_leg_RDL.svg",
+    "Bear crawl": "Bear_crawl.svg",
+    "Bent-knee calf raise": "Bent_knee_calf_raise.svg",
+    "Single-leg calf raise, flat floor": "Single_leg_calf_raise_flat.svg",
+    "Plank, feet on the box": "Plank_feet_on_box.svg",
+    "Lateral walk": "Lateral_walk.svg",
 }
-
-
-# Backup collection (hasaneyldrm/exercises-dataset, thumbnails): used when the first one has
-# no picture for an exercise, or the browser can't load it.
-_IMG2 = "https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/{}"
-IMAGE2 = {
-    "Bent-knee calf raise": "images/1387-0jp9Rlz.jpg", "Single-leg calf raise, flat floor": "images/1387-0jp9Rlz.jpg",
-    "Plank, feet on the box": "images/2135-VBAWRPG.jpg",
-    "Walking lunge": "images/1460-IZVHb27.jpg",
-    "Bear crawl": "images/3360-0Yz8WdV.jpg",
-    "Press-up walk-out": "images/1471-ZgsNQ6d.jpg",
-    "Front squat": "images/0042-zG0zs85.jpg",
-    "Step-up onto box (50 cm)": "images/0431-aXtJhlg.jpg",
-    "Single-leg RDL with knee drive": "images/1757-gKozT8X.jpg",
-    "Single-leg RDL": "images/1757-gKozT8X.jpg",
-    "Raised-leg hip thrust": "images/3645-rmEukuS.jpg",
-    "Single-leg calf raise": "images/0727-fKZgDEO.jpg",
-    "Lateral walk": "images/0628-O95afRA.jpg",
-    "Hanging leg raise": "images/0472-I3tsCnC.jpg",
-    "Side plank": "images/3544-5VXmnV5.jpg",
-    "Lateral bound": "images/3361-zfNHMN9.jpg",
-    "Pogo hop": "images/2612-e1e76I2.jpg",
-    "Pull-up": "images/0652-lBDjFxJ.jpg",
-    "Bent-over barbell row": "images/0027-eZyBC3j.jpg",
-    "Press-up": "images/0662-I4hDWkc.jpg",
-    "Dead bug": "images/0276-iny3m5y.jpg",
-    "Single-arm snatch": "images/3888-6pTkI99.jpg",
-    "Seated calf raise": "images/1379-r29jP7S.jpg",
-    "Standing side bend": "images/0407-IpONWYv.jpg",
-    "Glute bridge march": "images/3561-GibBPPg.jpg",
-    "Bulgarian split squat (rear foot on box)": "images/0410-qx4fgX7.jpg"
-}
-
-
-def image_urls(name: str) -> list[str]:
-    """Pictures of the exercise, best first: the page tries them in turn."""
-    urls = [_IMG.format(IMAGE[name])] if name in IMAGE else []
-    if name in IMAGE2:
-        urls.append(_IMG2.format(IMAGE2[name]))
-    if not urls and name in PICTO:
-        urls.append(PICTO[name])
-    return urls
 
 
 def image_url(name: str) -> str:
-    return (image_urls(name) or [""])[0]
+    """Only the fixed catalogue supplies filenames, never Garmin workout text."""
+    if name not in IMAGE:
+        return PICTO.get(name, "")
+    path = _ART / IMAGE[name]
+    mime = "svg+xml" if path.suffix == ".svg" else "webp"
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return ""  # An incomplete install must not hide the rest of a workout.
+    return f"data:image/{mime};base64," + base64.b64encode(raw).decode("ascii")
 
 
 # Drawn pictograms for the few exercises no picture collection has (a figure in dark strokes
@@ -682,7 +657,8 @@ def read_workout(w: dict) -> list[dict]:
             if out and out[-1]["name"] == name and out[-1]["what"] == what and not out[-1]["both"]:
                 out[-1]["both"] = True
                 continue
-            out.append({"name": name, "what": what, "kg": kg or None, "cue": cue, "img": image_url(name), "alt": (image_urls(name)[1:] or [""])[0], "both": False})
+            out.append({"name": name, "what": what, "kg": kg or None, "cue": cue,
+                        "img": image_url(name), "both": False})
         return out
 
     blocks, loose = [], []

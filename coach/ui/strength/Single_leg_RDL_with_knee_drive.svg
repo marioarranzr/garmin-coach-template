@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 180">
+  <rect width="240" height="180" fill="#f6f8fa"/>
+  <g fill="none" stroke="#20344b" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke="#cbd5df" stroke-width="3" d="M12 154H228"/>
+    <!-- Hinge, weight over the supporting foot -->
+    <path stroke="#61748a" stroke-width="10" d="M70 89 43 78 17 69l-3 10"/>
+    <path stroke-width="11" d="M70 89 78 117 70 148h13"/>
+    <path stroke="#ef703c" stroke-width="18" d="M74 90 106 99"/>
+    <circle cx="123" cy="103" r="10" fill="#20344b"/>
+    <path stroke-width="8" d="M105 99 97 119 89 135"/>
+    <path stroke-width="5" d="M78 135h23m-22-6v12m21-12v12"/>
+    <path stroke="#2770be" stroke-width="4" d="M103 68q17-24 45-19m-9-9 10 9-12 7"/>
+    <!-- Stand and lift the free knee -->
+    <path stroke="#61748a" stroke-width="8" d="M180 56 199 72 212 56"/>
+    <path stroke-width="11" d="M179 89 178 119 177 148h13"/>
+    <path stroke="#61748a" stroke-width="11" d="M180 89 210 84 206 112h12"/>
+    <path stroke="#ef703c" stroke-width="18" d="M179 89 180 55"/>
+    <circle cx="182" cy="36" r="10" fill="#20344b"/>
+    <path stroke-width="8" d="M178 56 166 74 163 94"/>
+    <path stroke-width="5" d="M152 94h22m-21-6v12m20-12v12"/>
+    <path stroke="#2770be" stroke-width="4" d="M228 109V81m-6 8 6-9 6 9"/>
+  </g>
+</svg>

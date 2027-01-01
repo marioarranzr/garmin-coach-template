@@ -919,8 +919,7 @@ def _strength_html(data: dict) -> str:
             head += f' · rest {b["rest_s"]}"' if b["rest_s"] and not warm else ""
             rows = []
             for i in b["items"]:
-                img = (f'<img src="{_e(i["img"])}" data-alt="{_e(i.get("alt", ""))}" alt="{_e(i["name"])}" loading="lazy" '
-                       'onerror="var a=this.dataset.alt;if(a){this.dataset.alt=\'\';this.src=a}else{this.remove()}">'
+                img = (f'<img src="{_e(i["img"])}" alt="{_e(i["name"])}" loading="lazy">'
                        if i["img"] else "")
                 what = i["what"] + (" each side" if i["both"] else "") + (f' · {i["kg"]:g} kg' if i["kg"] else "")
                 rows.append(f'<div class="ex"><div class="ex-img">{img}</div><div><strong>{_e(i["name"])}</strong>'
@@ -1105,7 +1104,7 @@ _PAGE = (
     '.ex-grid{display:grid;gap:14px 12px;margin-top:8px;justify-content:start}.c1{grid-template-columns:minmax(0,230px)}.c2{grid-template-columns:repeat(2,minmax(0,230px))}.c3{grid-template-columns:repeat(3,minmax(0,230px))}.c4{grid-template-columns:repeat(4,minmax(0,230px))}\n'
     '.ex{min-width:0}\n'
     '.ex-img{width:100%;aspect-ratio:4/3;border-radius:8px;background:var(--s2);overflow:hidden;margin-bottom:6px}\n'
-    '.ex-img img{width:100%;height:100%;object-fit:cover;display:block}\n'
+    '.ex-img img{width:100%;height:100%;object-fit:contain;display:block}\n'
     '.ex strong{font-size:.9rem}\n'
     '.ex-what{font-size:.85rem;font-variant-numeric:tabular-nums}\n'
     '.ex-cue{font-size:.78rem;color:var(--muted)}\n'

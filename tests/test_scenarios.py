@@ -2418,8 +2418,8 @@ def test_strength_tab_reads_workouts_back_from_garmin():
     html = D._strength_html({"strength": [{"date": "2026-11-18", "weekday": "Wed 18 Nov", "title": "Strength · lower 52'",
                                            "draft": True, "is_past": False, "blocks": blocks}]})
     assert "draft" in html and "Front squat" in html and "30 kg" in html and "each side" in html
-    assert ST.image_urls("Bear crawl") and ST.image_urls("Pull-up")[1:]       # a backup collection covers gaps
-    assert 'data-alt="https://' in html                                       # the page tries the backup if one fails
+    assert html.count('<img src="data:image/') == len(items)
+    assert "data-alt=" not in html and "raw.githubusercontent.com" not in html
     two = [{"date": d, "weekday": d, "title": "Strength & core %d'" % m, "draft": False, "is_past": p, "blocks": blocks}
            for d, m, p in (("2026-11-09", 33, True), ("2026-11-16", 47, False), ("2026-11-23", 47, False))]
     two.append(dict(two[1], date="2026-11-18", title="Strength · power 37'"))
@@ -3499,7 +3499,26 @@ def test_strength_on_hold_still_changes_exercises_and_every_exercise_has_a_pictu
     ph = phase_for(dt.date(2026, 10, 5), CFG)
     a, b = (ST.make_strength("strength_core", ph, w, hold=True).detail for w in (1, 2))
     assert a != b and a.splitlines()[-1] == b.splitlines()[-1]               # other exercises, same easy progression
-    assert not [n for n in ST.GARMIN_EXERCISE if not ST.image_urls(n)]
+    assert all(ST.image_url(n) for n in ST.GARMIN_EXERCISE)
+
+
+def test_strength_artwork_is_embedded_for_every_exercise():
+    import base64
+    from urllib.parse import unquote_to_bytes
+    from xml.etree import ElementTree
+    from coach import strength as ST
+
+    for name in ST.GARMIN_EXERCISE.keys() | ST.HOW.keys():
+        header, data = ST.image_url(name).split(",", 1)
+        raw = base64.b64decode(data, validate=True) if header.endswith(";base64") else unquote_to_bytes(data)
+        if header == "data:image/webp;base64":
+            assert raw[:4] == b"RIFF" and raw[8:12] == b"WEBP", name
+            assert len(raw) == int.from_bytes(raw[4:8], "little") + 8, name
+        else:
+            assert header.startswith("data:image/svg+xml;"), name
+            assert ElementTree.fromstring(raw).tag == "{http://www.w3.org/2000/svg}svg", name
+    assert ST.image_url("Single-leg RDL with knee drive") != ST.image_url("Single-leg RDL")
+    assert ST.image_url("Unknown exercise") == ""
 
 
 def test_a_dictated_note_is_read_once_and_whole():

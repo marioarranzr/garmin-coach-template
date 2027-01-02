@@ -716,11 +716,11 @@ the day. When several sessions are required, tap a name inside the tile to
 switch workouts. Optional sessions sit below it. Expand a session to read
 its instructions. Pick a day in the week strip to
 preview its plan or check what you logged. Each planned workout carries its own mark.
-Green ✓ means completed, orange ◐ means partly matched, and a grey dash
+Green ✓ means completed, orange ◐ means partly matched, and grey
 means no match was recorded for a past required workout. Today's pending
 sessions stay neutral. Extra activities appear below the plan with a plus
 sign. Select a day for actual distances and times. A session you
-skip with a note stays in the week strip on its day, marked as not done (–).
+skip with a note stays in the week strip on its day, in grey: not done.
 Select **↩ Today** to return to today's plan and morning metrics. Week shows race and phase information, training paces,
 weekly targets and both weeks of workouts. Log includes the 12-week running chart
 and shows an Elliptical filter when the history contains an elliptical workout.

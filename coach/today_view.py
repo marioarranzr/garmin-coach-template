@@ -45,8 +45,8 @@ def active_titles(day: dict) -> list[str]:
 
 # Only a completed day's snapshot can tell us a session wasn't logged.
 # A page left open overnight mustn't turn yesterday's pending workouts into misses.
-_OUTCOMES = {"done": ("✓", "Done"), "partial": ("◐", "Partial"), "missing": ("–", "Not logged"),
-             "skipped": ("–", "Not done")}       # your note took it out of the day
+_OUTCOMES = {"done": ("✓", "Done"), "partial": ("◐", "Partial"), "missing": ("", "Not logged"),
+             "skipped": ("", "Not done")}        # your note took it out of the day; grey says it, no symbol
 
 
 def _outcome(day: dict, title: str, session: dict) -> str:
@@ -66,7 +66,7 @@ def _mark(state: str) -> str:
     if not state:
         return ""
     symbol, label = _OUTCOMES[state]
-    return f'<span class="result" title="{label}" aria-label="{label}">{symbol}</span>'
+    return f'<span class="result" role="img" title="{label}" aria-label="{label}">{symbol}</span>'
 
 
 def plan_label(day: dict, title: str) -> str:

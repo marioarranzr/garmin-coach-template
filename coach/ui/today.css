@@ -175,6 +175,7 @@ html{scrollbar-gutter:stable}
 .outcome-done{--result:var(--ok)}
 .outcome-partial{--result:var(--accent)}
 .outcome-missing,.outcome-skipped{--result:var(--muted)}
+#today .day .mini .outcome-missing,#today .day .mini .outcome-skipped{opacity:.5}
 #week .day-session span[class^="outcome-"]{color:var(--result)}
 .result{color:var(--result);font-size:16px;font-weight:650;line-height:1}
 #today .day .mini>span{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--result,var(--muted))}

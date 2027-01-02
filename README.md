@@ -716,7 +716,7 @@ the day. When several sessions are required, tap a name inside the tile to
 switch workouts. Optional sessions sit below it. Expand a session to read
 its instructions. Pick a day in the week strip to
 preview its plan or check what you logged. Each planned workout carries its own mark.
-Green ✓ means completed, orange ◐ means partly matched, and an orange dash
+Green ✓ means completed, orange ◐ means partly matched, and a grey dash
 means no match was recorded for a past required workout. Today's pending
 sessions stay neutral. Extra activities appear below the plan with a plus
 sign. Select a day for actual distances and times. A session you

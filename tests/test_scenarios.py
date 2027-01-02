@@ -2038,6 +2038,7 @@ def test_skipped_workouts_stay_in_the_week_list_as_not_done():
     for view in (rail, D._week_row(row)):
         assert "Recovery spin" in view and "Strength &amp; core" in view and view.count('aria-label="Not done"') >= 2
     assert "Rest day" not in rail
+    assert ".outcome-partial{--result:var(--accent)}" in T.CSS and ".outcome-skipped{--result:var(--muted)}" in T.CSS
     # a past day shows its whole plan everywhere; what you did is marked on its session
     row.update(is_today=False, is_past=True, partial=titles[1:])
     assert [(c["name"], c["badge"]) for c in T._cards(row)] == [("Recovery spin", "Not done"), ("Strength & core", "Partial")]

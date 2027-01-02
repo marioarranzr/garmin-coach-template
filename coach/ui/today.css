@@ -173,7 +173,8 @@ html{scrollbar-gutter:stable}
 #today .sport{flex-wrap:wrap;row-gap:1px}
 #today .sport span{color:var(--result,var(--tone))}
 .outcome-done{--result:var(--ok)}
-.outcome-partial,.outcome-missing,.outcome-skipped{--result:var(--accent)}
+.outcome-partial{--result:var(--accent)}
+.outcome-missing,.outcome-skipped{--result:var(--muted)}
 #week .day-session span[class^="outcome-"]{color:var(--result)}
 .result{color:var(--result);font-size:16px;font-weight:650;line-height:1}
 #today .day .mini>span{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--result,var(--muted))}

@@ -2023,7 +2023,7 @@ def test_today_does_not_invent_workouts_or_targets():
     assert "zone" not in T.session({"session": {}}, workout, "")
 
 
-def test_dashboard_separates_removed_workouts_from_the_current_plan():
+def test_skipped_workouts_stay_in_the_week_list_as_not_done():
     from coach import dashboard as D, today_view as T
     from coach.calendar import Calendar
     day = dt.date(2026, 10, 14)
@@ -2031,13 +2031,17 @@ def test_dashboard_separates_removed_workouts_from_the_current_plan():
     cal = Calendar(FakeGarmin(day), CFG, {day.isoformat(): [{"title": title} for title in titles]})
     row = D._day_rows(cal, [], day, 1, day, full_text=True)[0]
     assert row["planned"] == titles and row["removed"] == titles
-    assert T.active_titles(row) == [] and T._cards(row)[0]["name"] == "Rest day"
+    assert T.active_titles(row) == [] and T._cards(row)[0]["name"] == "Rest day"       # nothing left to do today
     page = T.plan({"this_week": [row], "upcoming": []})
-    assert "Skipped" not in page and "Plan changed" not in page and "No activities recorded" in page
-    for view in (page, D._week_row(row)):
-        assert "Plan changes" in view and view.count("Recovery spin") == 1
-        assert "Recovery spin" in view.split("Plan changes")[1].split("</details>")[0]
-    row["removed"] = titles[:1]
+    rail = page.split('class="rail"')[1]
+    assert "Plan changes" not in page and "No activities recorded" in page
+    for view in (rail, D._week_row(row)):
+        assert "Recovery spin" in view and "Strength &amp; core" in view and view.count('aria-label="Not done"') >= 2
+    assert "Rest day" not in rail
+    # a past day shows its whole plan everywhere; what you did is marked on its session
+    row.update(is_today=False, is_past=True, partial=titles[1:])
+    assert [(c["name"], c["badge"]) for c in T._cards(row)] == [("Recovery spin", "Not done"), ("Strength & core", "Partial")]
+    row.update(is_today=True, is_past=False, partial=[], removed=titles[:1])
     assert [c["name"] for c in T._cards(row)] == ["Strength & core"]
     row["unavailable"], row["removed"] = True, titles
     assert T._cards(row)[0]["name"] == "Plan unavailable"
@@ -2056,7 +2060,7 @@ def test_dashboard_shows_each_activity_with_actual_measurements():
     assert [a["name"] for a in row["recorded"]] == ["Pool Swim", "Elliptical <easy>", "Strength & core"]
     page = T.plan({"this_week": [row], "upcoming": []})
     assert 'data-mode=' not in page and "49 min total" in page
-    assert "Matched plan" in page and "Not in the plan" in page and "Other activity" in page
+    assert "Matched plan" in page and "Partial match" in page and "Other activity" in page
     picker = T._button(row, T._cards(row))
     assert picker.count("extra-activity") == 3 and picker.count('class="added"') == 1
     assert "Elliptical &lt;easy&gt;" not in picker and "Pool Swim" not in picker and "Strength &amp; core" not in picker
@@ -2121,18 +2125,13 @@ def test_extra_elliptical_below_a_matched_swim():
 def test_training_on_a_day_you_took_as_rest_still_shows_in_the_week():
     from coach import dashboard as D, today_view as T
     core = "Strength & core 28'"
-    lower = D._recorded_activity(dict(sport="strength", name="Strength · lower", duration_min=53, plan_title=core,
-                                      match=.5))
-    lower["status"] = "part"
+    lower = dict(D._recorded_activity(dict(sport="strength", name="Strength · lower", duration_min=53, plan_title=core)),
+                 status="part")
     row = dict(date="2026-10-16", planned=[core], removed=[core], partial=[core], is_today=False, is_past=True,
                recorded=[lower])
-    picker = T._button(row, T._cards(row))
-    assert "Rest day" in picker and "Extra activity: Strength · 53 min" in picker and "53 min<span" in picker
-    assert "Not in the plan" in T._recorded(row) and "Partial match" not in T._recorded(row)
-    row["removed"] = []                                   # still planned: marked on its session, once
-    picker = T._button(row, T._cards(row))
-    assert "outcome-partial" in picker and 'class="added"' not in picker
-    assert "Partial match" in T._recorded(row)
+    picker = T._button(row, T._cards(row, whole=True))
+    assert "outcome-partial" in picker and "Strength &amp; core" in picker and 'class="added"' not in picker
+    assert "Strength · lower" in T._recorded(row)
     late = dict(D._recorded_activity(dict(sport="bike", name="Ride", duration_min=60, followed="Bike 5×5' tempo")), status="ok")
     day = dict(date="2026-10-16", planned=["Technique swim 800 m"], is_today=False, recorded=[late])
     assert "Extra activity: Cycling · 60 min" in T._button(day, T._cards(day))     # yesterday's ride, done today

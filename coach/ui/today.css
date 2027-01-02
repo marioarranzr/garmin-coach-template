@@ -173,7 +173,7 @@ html{scrollbar-gutter:stable}
 #today .sport{flex-wrap:wrap;row-gap:1px}
 #today .sport span{color:var(--result,var(--tone))}
 .outcome-done{--result:var(--ok)}
-.outcome-partial,.outcome-missing{--result:var(--accent)}
+.outcome-partial,.outcome-missing,.outcome-skipped{--result:var(--accent)}
 #week .day-session span[class^="outcome-"]{color:var(--result)}
 .result{color:var(--result);font-size:16px;font-weight:650;line-height:1}
 #today .day .mini>span{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--result,var(--muted))}
@@ -207,11 +207,6 @@ html{scrollbar-gutter:stable}
 #today .target{font-size:13px;color:var(--ink2);font-weight:500}
 #today .week .head{min-height:36px}
 #today .main .head{min-height:36px}
-#today .plan-changes{padding:0 18px;border-top:1px solid var(--border)}
-#today .plan-changes summary{padding:14px 0}
-#today .plan-changes summary:after{content:"+";float:right;color:var(--muted)}
-#today .plan-changes[open] summary:after{content:"−"}
-#today .plan-changes ul{padding-bottom:14px}
 #today .recorded{margin-top:18px}
 #today .recorded h3{font-size:18px;font-weight:650;letter-spacing:-.03em}
 #today .recorded>.spread>span{color:var(--muted);font-size:13px}

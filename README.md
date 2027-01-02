@@ -719,8 +719,8 @@ preview its plan or check what you logged. Each planned workout carries its own 
 Green ✓ means completed, orange ◐ means partly matched, and an orange dash
 means no match was recorded for a past required workout. Today's pending
 sessions stay neutral. Extra activities appear below the plan with a plus
-sign. Select a day for actual distances and times. **Plan changes**
-keeps sessions removed from the calendar separate from the active plan.
+sign. Select a day for actual distances and times. A session you
+skip with a note stays in the week strip on its day, marked as not done (–).
 Select **↩ Today** to return to today's plan and morning metrics. Week shows race and phase information, training paces,
 weekly targets and both weeks of workouts. Log includes the 12-week running chart
 and shows an Elliptical filter when the history contains an elliptical workout.

@@ -39,21 +39,14 @@ def session(entry: dict, workout: dict, text: str) -> dict:
 
 
 def active_titles(day: dict) -> list[str]:
+    """What's left to do today: without the sessions your note took out."""
     return [title for title in day["planned"] if title not in day.get("removed", [])]
-
-
-def plan_changes(day: dict) -> str:
-    removed = day.get("removed")
-    if not removed:
-        return ""
-    items = "".join(f"<li>{escape(title)}</li>" for title in removed)
-    return ('<details class="plan-changes"><summary>Plan changes</summary>'
-            f'<p>Removed from the original plan</p><ul>{items}</ul></details>')
 
 
 # Only a completed day's snapshot can tell us a session wasn't logged.
 # A page left open overnight mustn't turn yesterday's pending workouts into misses.
-_OUTCOMES = {"done": ("✓", "Done"), "partial": ("◐", "Partial"), "missing": ("–", "Not logged")}
+_OUTCOMES = {"done": ("✓", "Done"), "partial": ("◐", "Partial"), "missing": ("–", "Not logged"),
+             "skipped": ("–", "Not done")}       # your note took it out of the day
 
 
 def _outcome(day: dict, title: str, session: dict) -> str:
@@ -61,6 +54,8 @@ def _outcome(day: dict, title: str, session: dict) -> str:
         return "done"
     if title in day.get("partial", []):
         return "partial"
+    if title in day.get("removed", []):
+        return "skipped"
     if (day.get("is_past") and not session.get("optional") and session.get("kind") != "rest"
             and not day.get("projected") and not day.get("draft")):
         return "missing"
@@ -82,9 +77,11 @@ def plan_label(day: dict, title: str) -> str:
     return f'<span class="outcome-{state}">{escape(title)} {_mark(state)}</span>'
 
 
-def _cards(day: dict) -> list[dict]:
+def _cards(day: dict, whole: bool = False) -> list[dict]:
+    """The day's sessions. Today's tile has what's left to do; past days and the week list (`whole`) also have
+    what you skipped, marked as not done."""
     cards = []
-    for position, title in enumerate(active_titles(day)):
+    for position, title in enumerate(day["planned"] if whole or day.get("is_past") else active_titles(day)):
         s = day.get("sessions", {}).get(title) or session_from(title)
         sport = s["sport"] if s["sport"] in SPORTS else "other"
         if s["kind"] == "rest":
@@ -209,8 +206,6 @@ def _recorded(day: dict) -> str:
     rows = []
     for a in activities:
         match = {"ok": "Matched plan", "part": "Partial match"}.get(a["status"], "Other activity")
-        if a["status"] == "part" and a.get("plan") not in active_titles(day):
-            match = "Not in the plan"
         rows.append(f'<div class="row actual">{_activity_icon(a)}'
                     f'<div><b>{escape(a["name"])}</b><small class="a-{a["status"] or "none"}">{match}</small></div>'
                     f'<span class="measured">{actual_metrics(a)}</span></div>')
@@ -233,7 +228,7 @@ def _day(day: dict, cards: list[dict]) -> str:
             and not day.get("is_past")):
         short = re.split(r"(?<=[.!?])\s+", first, maxsplit=1)[0]
         cue = f'<div class="cue">{icon("note")}<p><strong>Coach</strong> &nbsp;{escape(short)}</p></div>'
-    extras = f'<div class="extras">{more}{cue}{plan_changes(day)}</div>' if more or cue or day.get("removed") else ""
+    extras = f'<div class="extras">{more}{cue}</div>' if more or cue else ""
     return (f'<article data-only="{date}"{"" if day["is_today"] else " hidden"}>'
             f'<div class="row spread head"><h2><span class="relative">{title}</span>'
             f'<span class="date"><span class="weekday">{date:%a}, </span>{date.day} {date:%b}</span></h2><span class="{meta}">{summary}</span></div>'
@@ -254,12 +249,11 @@ def _button(day: dict, cards: list[dict]) -> str:
         sport = icon(c["sport"])
         mini.append(f'<span class="outcome-{state or "pending"}" title="{escape(label)}">{sport}{result}</span>')
         full.append(f'<span class="row outcome-{state or "pending"}">{sport}{escape(name)}{result}</span>')
-    # An activity marked on a session above isn't repeated. If its session isn't there (you took it out of
-    # the plan and trained anyway, or did yesterday's), it has its own row: nothing you did goes missing.
-    shown = active_titles(day)
+    # An activity marked on a session above isn't repeated. One without a session here (an extra, or
+    # yesterday's done today) has its own row: nothing you did goes missing.
     added = []
     for a in day.get("recorded", []):
-        if a["status"] and a.get("plan") in shown:
+        if a["status"] and a.get("plan") in day["planned"]:
             continue
         metrics = actual_metrics(a)
         sport = SPORTS.get(a["sport"], a["sport"].title())
@@ -284,7 +278,7 @@ def plan(data: dict) -> str:
         for day in week:
             cards = _cards(day)
             pages.append(_day(day, cards))
-            buttons.append(_button(day, cards))
+            buttons.append(_button(day, _cards(day, whole=True)))
         start, end = (dt.date.fromisoformat(d["date"]) for d in (week[0], week[-1]))
         hidden = "" if any(d["is_today"] for d in week) else " hidden"
         rails.append(f'<div class="week"{hidden}><div class="row spread head"><h2>This week</h2>'

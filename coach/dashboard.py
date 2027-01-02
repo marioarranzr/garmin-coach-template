@@ -974,7 +974,7 @@ def _day_parts(d: dict) -> tuple[str, str, str, str]:
         cls, badge = "day-past", ""
     else:
         cls, badge = "", ""
-    planned = " + ".join(today_view.plan_label(d, t) for t in today_view.active_titles(d))
+    planned = " + ".join(today_view.plan_label(d, t) for t in d["planned"])
     planned = planned or ("Plan unavailable" if d.get("unavailable") else "Rest")
     if d.get("projected"):
         planned += ' <span class="proj-tag">projected</span>'
@@ -986,7 +986,7 @@ def _day_parts(d: dict) -> tuple[str, str, str, str]:
         done_html = f'<div class="done-row"><small class="muted">Recorded</small>{items}</div>'
     elif d["done"]:
         done_html = f'<div class="done-row">{_done_items(d, "<br>")}</div>'
-    return cls, badge, planned, done_html + today_view.plan_changes(d)
+    return cls, badge, planned, done_html
 
 
 def _day_label(d: dict) -> tuple[str, str]:
@@ -1325,9 +1325,6 @@ _PAGE = (
     '  .hist-chart text{font-size:23px}.hist-chart text:not(:nth-of-type(3n+1)){display:none}\n'
     '}\n'
     '@media (max-width:700px){.ex-grid:not(.c1){grid-template-columns:repeat(2,minmax(0,1fr))}.ex{overflow-wrap:anywhere}}\n'
-    '.plan-changes{padding:12px 0;font-size:14px;line-height:1.55;color:var(--muted)}\n'
-    '.plan-changes summary{cursor:pointer;color:var(--fg);font-weight:550}\n'
-    '.plan-changes ul{padding-left:20px;margin-top:6px}\n'
     '@media (max-width: 500px) {\n'
     '  .strip { grid-template-columns: repeat(2,minmax(0,1fr)); overflow-wrap:anywhere }\n'
     '  #week .strip-item{padding:11px} #week .strip-val span:not([data-race]){display:block;font-size:13px;margin:5px 0}\n'

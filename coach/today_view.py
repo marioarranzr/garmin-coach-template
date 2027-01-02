@@ -209,6 +209,8 @@ def _recorded(day: dict) -> str:
     rows = []
     for a in activities:
         match = {"ok": "Matched plan", "part": "Partial match"}.get(a["status"], "Other activity")
+        if a["status"] == "part" and a.get("plan") not in active_titles(day):
+            match = "Not in the plan"
         rows.append(f'<div class="row actual">{_activity_icon(a)}'
                     f'<div><b>{escape(a["name"])}</b><small class="a-{a["status"] or "none"}">{match}</small></div>'
                     f'<span class="measured">{actual_metrics(a)}</span></div>')
@@ -252,10 +254,12 @@ def _button(day: dict, cards: list[dict]) -> str:
         sport = icon(c["sport"])
         mini.append(f'<span class="outcome-{state or "pending"}" title="{escape(label)}">{sport}{result}</span>')
         full.append(f'<span class="row outcome-{state or "pending"}">{sport}{escape(name)}{result}</span>')
-    # Only unmatched activities go below the plan. A partial is already marked above.
+    # An activity marked on a session above isn't repeated. If its session isn't there (you took it out of
+    # the plan and trained anyway, or did yesterday's), it has its own row: nothing you did goes missing.
+    shown = active_titles(day)
     added = []
     for a in day.get("recorded", []):
-        if a["status"]:
+        if a["status"] and a.get("plan") in shown:
             continue
         metrics = actual_metrics(a)
         sport = SPORTS.get(a["sport"], a["sport"].title())

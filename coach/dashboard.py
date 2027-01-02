@@ -272,7 +272,8 @@ def _recorded_activity(a: dict) -> dict:
     elif sport == "strength_training":
         sport = "strength"
     return {"sport": sport, "name": name, "duration_min": a.get("duration_min") or 0,
-            "distance_km": a.get("distance_km") or 0, "status": _act_status(a)}
+            "distance_km": a.get("distance_km") or 0, "status": _act_status(a),
+            "plan": a.get("followed") or a.get("plan_title") or ""}      # the session it counts as
 
 
 def _done_items(d: dict, sep: str) -> str:

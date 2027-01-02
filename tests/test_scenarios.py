@@ -2056,9 +2056,9 @@ def test_dashboard_shows_each_activity_with_actual_measurements():
     assert [a["name"] for a in row["recorded"]] == ["Pool Swim", "Elliptical <easy>", "Strength & core"]
     page = T.plan({"this_week": [row], "upcoming": []})
     assert 'data-mode=' not in page and "49 min total" in page
-    assert "Matched plan" in page and "Partial match" in page and "Other activity" in page
+    assert "Matched plan" in page and "Not in the plan" in page and "Other activity" in page
     picker = T._button(row, T._cards(row))
-    assert picker.count("extra-activity") == 1 and picker.count('class="added"') == 1
+    assert picker.count("extra-activity") == 3 and picker.count('class="added"') == 1
     assert "Elliptical &lt;easy&gt;" not in picker and "Pool Swim" not in picker and "Strength &amp; core" not in picker
     for view in (page, D._week_row(row)):
         assert "600 m · 13 min" in view and "30 min" in view and "6 min" in view
@@ -2116,6 +2116,26 @@ def test_extra_elliptical_below_a_matched_swim():
     assert "Pool Swim" not in picker and "outcome-done" in picker
     row["recorded"].pop()
     assert 'class="added"' not in T._button(row, T._cards(row))
+
+
+def test_training_on_a_day_you_took_as_rest_still_shows_in_the_week():
+    from coach import dashboard as D, today_view as T
+    core = "Strength & core 28'"
+    lower = D._recorded_activity(dict(sport="strength", name="Strength · lower", duration_min=53, plan_title=core,
+                                      match=.5))
+    lower["status"] = "part"
+    row = dict(date="2026-10-16", planned=[core], removed=[core], partial=[core], is_today=False, is_past=True,
+               recorded=[lower])
+    picker = T._button(row, T._cards(row))
+    assert "Rest day" in picker and "Extra activity: Strength · 53 min" in picker and "53 min<span" in picker
+    assert "Not in the plan" in T._recorded(row) and "Partial match" not in T._recorded(row)
+    row["removed"] = []                                   # still planned: marked on its session, once
+    picker = T._button(row, T._cards(row))
+    assert "outcome-partial" in picker and 'class="added"' not in picker
+    assert "Partial match" in T._recorded(row)
+    late = dict(D._recorded_activity(dict(sport="bike", name="Ride", duration_min=60, followed="Bike 5×5' tempo")), status="ok")
+    day = dict(date="2026-10-16", planned=["Technique swim 800 m"], is_today=False, recorded=[late])
+    assert "Extra activity: Cycling · 60 min" in T._button(day, T._cards(day))     # yesterday's ride, done today
 
 
 def test_log_only_offers_elliptical_when_recorded():
